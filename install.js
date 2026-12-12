@@ -11,7 +11,7 @@ const ROOT = __dirname;
 const HOME = os.homedir();
 const START = '<!-- agent-vault:start -->';
 const END = '<!-- agent-vault:end -->';
-const ENGINE_FILES = ['vault.js', 'extras.js', 'registry.js', 'sync.js'];
+const ENGINE_FILES = ['vault.js', 'extras.js', 'registry.js', 'sync.js', 'tags.js'];
 const USAGE = `Usage: node install.js --vault <dir> [--engine <dir>] [--agents claude,codex] [--dry-run] [--no-hooks] [--no-instructions] [--force-instructions]
        sync via a private GitHub repo: add --sync [--sync-repo <name>] on the first computer, or --sync-join <owner/name> on another one; consent flags for unattended runs: --yes-install-gh --yes-login (use them only after the user agreed)
        node install.js --status [--engine <dir>]

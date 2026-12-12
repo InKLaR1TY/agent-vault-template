@@ -24,7 +24,7 @@ const DEFAULT_LEVELS = {
   hard: { model: 'gpt-6.2-astra', effort: 'high' },
   visual: { model: 'gpt-6.1-terra', effort: 'medium' },
 };
-const BOOL_FLAGS = new Set(['async', 'inplace', 'force', 'discard', 'raw', 'exact', 'all', 'write', 'quiet']);
+const BOOL_FLAGS = new Set(['async', 'inplace', 'force', 'discard', 'raw', 'exact', 'all', 'write', 'quiet', 'any']);
 const REG = require('./registry')(VAULT);
 const S = require('./sync')({ VAULT, BASE, CFG, registry: REG });
 const X = require('./extras')({ VAULT, BASE: __dirname, STATE });
@@ -217,14 +217,14 @@ function buildContext(proj, agent, sessionId, dry) {
     const all = mdFiles(path.join(dir, 'tasks'), false);
     mark('Open tasks addressed to the agent');
     const mine = all.filter((f) => meta(f, 'to') === agent && meta(f, 'status') === 'open');
-    if (mine.length) out.push('', '## Open tasks addressed to you', ...mine.map((f) => `- ${rel(f)} (from ${meta(f, 'from')}): ${title(f)}`));
+    if (mine.length) out.push('', '## Open tasks addressed to you', ...mine.map((f) => `- ${rel(f)} (from ${meta(f, 'from')}${meta(f, 'tags') ? ', tags ' + meta(f, 'tags') : ''}): ${title(f)}`));
     mark('Delegated tasks');
     const sent = all.filter((f) => meta(f, 'from') === agent && ['queued', 'running', 'done', 'failed'].includes(meta(f, 'status')));
     if (sent.length) {
       out.push('', `## Tasks you delegated (read a result: node "${path.join(BASE, 'vault.js').replace(/\\/g, '/')}" result <id>; delete the task file once consumed)`);
       for (const f of sent) {
         const wt = meta(f, 'worktree');
-        out.push(`- ${path.basename(f, '.md')} [${meta(f, 'status')}${wt && fs.existsSync(wt) ? ', branch ' + meta(f, 'branch') + ' not merged' : ''}]: ${title(f)}`);
+        out.push(`- ${path.basename(f, '.md')} [${meta(f, 'status')}${wt && fs.existsSync(wt) ? ', branch ' + meta(f, 'branch') + ' not merged' : ''}${meta(f, 'tags') ? ', tags ' + meta(f, 'tags') : ''}]: ${title(f)}`);
       }
     }
   } else {
@@ -603,6 +603,8 @@ function delegate(o) {
   if (o.inplace) fm.inplace = 'true';
   if (o.raw) fm.raw = 'true';
   if (o.attach) fm.attach = o.attach;
+  const taskTags = o.tags ? X.T.norm(o.tags) : X.T.projectTags(slug);
+  if (taskTags.length) fm.tags = taskTags.join(', ');
   saveTask(file, fm, `# ${o.title}\n\n${prompt.trim()}`, '');
   if (o.async) {
     const child = spawn(process.execPath, [__filename, 'run', file], { detached: true, stdio: 'ignore', windowsHide: true, env: { ...process.env, AGENT_VAULT_HOME: BASE } });
@@ -701,7 +703,9 @@ function main() {
   }
   try {
     if (cmd === 'delegate') return delegate(o);
-    if (cmd === 'find') { console.log(X.find(o._.slice(1), o)); return; }
+    if (cmd === 'find') { console.log(o.tag ? X.T.byTag(o.tag, o._.slice(1), o) : X.find(o._.slice(1), o)); return; }
+    if (cmd === 'later') { console.log(X.T.later(o)); return; }
+    if (cmd === 'tags') { console.log(X.T.tagsReport()); return; }
     if (cmd === 'last') { const p = findProject(process.cwd()); console.log(X.last(sub, o.project || (p && p.slug))); return; }
     if (cmd === 'stats') { console.log(stats(o)); return; }
     if (cmd === 'sync') return syncCommand(sub, o);
@@ -722,7 +726,9 @@ function main() {
     if (cmd === 'status') {
       const proj = findProject(process.cwd());
       const dirs = proj ? [proj.slug] : ls(path.join(VAULT, 'projects')).map((d) => d.name);
-      for (const s of dirs) for (const f of mdFiles(path.join(projectDir(s), 'tasks'), false)) console.log(`${s}/${path.basename(f, '.md')} [${meta(f, 'status')}] ${meta(f, 'kind')}/${meta(f, 'level')}`);
+      const want = o.tag ? X.T.norm(o.tag) : [];
+      const has = (f) => { const t = X.T.norm(meta(f, 'tags')); return !want.length || (o.any ? want.some((x) => t.includes(x)) : want.every((x) => t.includes(x))); };
+      for (const s of dirs) for (const f of mdFiles(path.join(projectDir(s), 'tasks'), false)) if (has(f)) console.log(`${s}/${path.basename(f, '.md')} [${meta(f, 'status')}] ${meta(f, 'kind')}/${meta(f, 'level')}${meta(f, 'tags') ? ' tags: ' + meta(f, 'tags') : ''}`);
       return;
     }
     if (cmd === 'register') { const p = register(sub || process.cwd(), o.exact, o.slug, o.also ? o.also.split('|') : null); console.log(p ? `${p.slug} -> ${p.path}` : 'This folder is not eligible to be a project.'); return; }
@@ -732,7 +738,7 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  console.log('usage: vault.js delegate --to codex|claude --title T --prompt P|--prompt-file F [--kind code|analysis|files] [--level easy|normal|hard|visual] [--model M] [--effort E] [--project DIR] [--verify CMD] [--inplace] [--attach f1,f2] [--async] | result|wait <id> | finish <id> [--discard|--force] | status | register [DIR] | context [DIR] | find <words> [--project slug] [--all] | last [session-id] | audit [--write] | stats [--project slug]');
+  console.log('usage: vault.js delegate --to codex|claude --title T --prompt P|--prompt-file F [--kind code|analysis|files] [--level easy|normal|hard|visual] [--model M] [--effort E] [--project DIR] [--verify CMD] [--inplace] [--attach f1,f2] [--tags a,b] [--async] | result|wait <id> | finish <id> [--discard|--force] | status [--tag a,b] | register [DIR] | context [DIR] | find <words> [--tag a,b] [--any] [--project slug] [--all] | later [add --text T --tags a,b [--on DATE] | done <id> | tags | due] [--tag a,b] [words] | tags | last [session-id] | audit [--write] | stats [--project slug]');
 }
 
 main();

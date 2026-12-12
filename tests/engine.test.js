@@ -67,3 +67,20 @@ test('post-tool hook stays silent for a clean vault file', () => {
     fs.rmSync(s.root, { recursive: true, force: true });
   }
 });
+
+test('later list and tag search work on an empty vault', () => {
+  const s = setup();
+  try {
+    const add = s.run(['later', 'add', '--text', 'try the new thing', '--tags', 'idea']);
+    assert.strictEqual(add.status, 0, add.stderr);
+    const list = s.run(['later', '--tag', 'idea']);
+    assert.match(list.stdout, /try the new thing/);
+    const find = s.run(['find', '--tag', 'idea']);
+    assert.strictEqual(find.status, 0, find.stderr);
+    assert.match(find.stdout, /later\.md/);
+    const tags = s.run(['tags']);
+    assert.strictEqual(tags.status, 0, tags.stderr);
+  } finally {
+    fs.rmSync(s.root, { recursive: true, force: true });
+  }
+});

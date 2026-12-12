@@ -39,6 +39,7 @@ function redactText(text) {
 }
 
 module.exports = function extras({ VAULT, BASE, STATE }) {
+  const T = require('./tags')({ VAULT, BASE, hasSecret });
   const read = (f) => { try { return fs.readFileSync(f, 'utf8').replace(/^﻿/, ''); } catch { return ''; } };
   const readJson = (f, d) => { try { return JSON.parse(read(f)); } catch { return d; } };
   const write = (f, s) => { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s, 'utf8'); };
@@ -75,7 +76,8 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
       if (rest.length) out.push(`- ${own.length ? 'others' : 'in playbooks/'}: ${rest.join(', ')}`);
     }
     if (fs.existsSync(path.join(VAULT, 'shared', 'services.md'))) out.push('Hosting, domains, repos, accounts, expiry dates: shared/services.md');
-    out.push(`Search the vault instead of opening files one by one: ${V} find <words>`);
+    out.push(`Search the vault instead of opening files one by one: ${V} find <words>  |  by tag: ${V} find --tag <a,b>  |  tag list: ${V} tags`);
+    out.push(...T.laterBlock(slug));
     return out;
   }
 
@@ -228,7 +230,7 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
 
   function audit() {
     const now = Date.now();
-    const found = { 'Possible secrets': [], 'Expiring or expired': [], 'Over the size limit or duplicated': [], 'Possibly stale': [], 'Broken references': [] };
+    const found = { 'Possible secrets': [], 'Expiring or expired': [], 'Over the size limit or duplicated': [], 'Possibly stale': [], 'Broken references': [], 'Tags': [] };
     const add = (k, s) => found[k].push(s);
     const age = (date) => Math.floor((now - Date.parse(date + 'T00:00:00')) / DAY);
     const today = new Date(now - new Date(now).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -277,6 +279,8 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
         if (/^status:[ \t]*(open|failed)/m.test(read(f)) && now - mtime(f) > 7 * DAY) add('Possibly stale', `${rel(f)}: task still ${field(f, 'status')}`);
       }
     }
+
+    T.auditTags(add);
 
     const total = Object.values(found).reduce((n, a) => n + a.length, 0);
     const body = Object.entries(found).filter(([, a]) => a.length).map(([k, a]) => `## ${k}\n${[...new Set(a)].map((x) => '- ' + x).join('\n')}`).join('\n\n');
@@ -343,5 +347,5 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
     return lines.join('\n');
   }
 
-  return { secretWarning, stats, toolsBlock, projectBlock, recordSession, find, last, audit, writeAudit: () => { const t = audit(); write(path.join(VAULT, '_system', 'audit.md'), t); return t; } };
+  return { T, secretWarning, stats, toolsBlock, projectBlock, recordSession, find, last, audit, writeAudit: () => { const t = audit(); write(path.join(VAULT, '_system', 'audit.md'), t); return t; } };
 };

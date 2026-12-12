@@ -28,6 +28,14 @@ Here and below `V` = `node "{{ENGINE}}/vault.js"`.
 - If a hook warns that a vault file contains a secret, remove it from the file at once.
 - If the session context has a `## Vault sync` section, sync had a problem: tell the user in one line; `V sync status` shows details and `V sync now` retries.
 
+## Later list and tags
+- The user postpones something ("later", "let's postpone it", "I'll think about it", "remind me someday") or clearly implies it: at once run `V later add --text "<self-contained note: what, why postponed, options considered, what decides it>" --tags <project-or-area>,<kind> [--on YYYY-MM-DD]` and say you noted it in a few words. The note must make sense without this chat. Kinds: idea, decision, buy, learn, risk, someday. No secrets.
+- The list is `me/later.md`. Never read it whole. Session start shows its size, tags, items due and items matching the project; query it with `V later [--tag a,b] [--any] [words]`, `V later tags`, `V later due`.
+- When a postponed matter is decided, done or dropped: `V later done <id>`.
+- Tags (vocabulary `_system/tags.md`; project slugs are tags too): every card, decisions, playbook and reference file has a `Tags: #a #b` line (2-4 tags) right after its title line; give it to every new file. Reuse existing tags; a new one goes into `_system/tags.md` first (`- name: meaning`).
+- Finding: `V find --tag a,b [words] [--any] [--project slug]` lists tagged files and tagged section ranges (`path:from-to`); read only those ranges. `V tags` shows the vocabulary with counts.
+- Tasks between agents carry tags too: `V delegate ... --tags a,b` (default: the tags of the project card); `V status --tag a` lists tasks by tag.
+
 ## Delegating to the other agent
 `V delegate --to codex --kind <code|analysis|files> --level <easy|normal|hard|visual> --title "short" --prompt-file brief.md [--verify "test command"] [--project DIR] [--attach img1,img2] [--async]`
 - Delegate only routine work whose volume is much larger than its brief. Keep architecture, vague requirements, secrets, publishing and deploys for yourself.
