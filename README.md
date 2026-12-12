@@ -20,8 +20,3 @@ Requirements: Node 18+, git. Windows, macOS and Linux paths are handled; hooks a
 - `README.ru.md`, `vault-template/README.ru.md` Russian versions of the readmes
 - `install.js` installer and updater
 - `scripts/export.js` builds `dist/agent-vault-template-v<version>.zip` after a leak check
-
-## Release (maintainer)
-1. Change `VERSION`.
-2. `node scripts/export.js` (fails if it finds secrets, absolute paths, e-mails, IPs or terms from the local, uncommitted `.private-terms.txt`).
-3. Tag `vX.Y.Z` and attach the zip to a GitHub release.

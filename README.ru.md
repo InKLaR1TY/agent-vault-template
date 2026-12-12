@@ -22,8 +22,3 @@
 - `README.ru.md`, `vault-template/README.ru.md` русские версии README
 - `install.js` установщик и обновление
 - `scripts/export.js` собирает `dist/agent-vault-template-v<версия>.zip` после проверки на утечки
-
-## Выпуск релиза (для автора)
-1. Измените `VERSION`.
-2. `node scripts/export.js` (остановится, если найдёт секреты, абсолютные пути, e-mail, IP или слова из локального, не попадающего в git файла `.private-terms.txt`).
-3. Поставьте тег `vX.Y.Z` и приложите zip к релизу на GitHub.
