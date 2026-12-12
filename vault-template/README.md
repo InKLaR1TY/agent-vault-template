@@ -1,5 +1,7 @@
 # Shared vault for several AI agents
 
+**English** | [Русский](README.ru.md)
+
 Agents (Claude Code, Codex) read and update this vault on their own. Obsidian can be closed.
 
 | Folder | Purpose | Who writes |

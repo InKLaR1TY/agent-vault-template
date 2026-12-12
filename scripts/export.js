@@ -6,7 +6,7 @@ const os = require('os');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const INCLUDE = ['README.md', 'INSTALL.md', 'VERSION', 'install.js', 'engine', 'agents', 'vault-template'];
+const INCLUDE = ['README.md', 'README.ru.md', 'INSTALL.md', 'VERSION', 'install.js', 'engine', 'agents', 'vault-template'];
 const SKIP_NAMES = new Set(['.git', 'node_modules', 'dist', '.private-terms.txt']);
 const TEXT_EXT = new Set(['.js', '.json', '.md', '.template', '.txt', '.gitignore', '.gitkeep', '']);
 
