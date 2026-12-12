@@ -16,6 +16,7 @@ Requirements: Node 18+, git. Windows, macOS and Linux paths are handled; hooks a
 ## What the engine gives you
 - Session-start hook: profile, project card, recipes, notes and tasks are loaded automatically.
 - `vault.js find`, `audit`, `last`, `delegate`, `finish`: search, review, read the other agent's last session, hand work to it.
+- `vault.js find --tag`, `tags`, `later`: tags on notes and a list of postponed ideas and decisions.
 - `vault.js sync`: pull and push of the vault through a private repository.
 - `vault.js stats`: how many characters and tokens the vault costs per session, which files are biggest or over their limits.
 - Secret guard: if an agent writes something that looks like a key or password into the vault, it is warned at once (the value itself is never printed).
