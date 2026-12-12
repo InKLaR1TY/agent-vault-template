@@ -1,0 +1,12 @@
+{
+  "vault": "<set by install.js>",
+  "git": "git",
+  "maxParallel": 2,
+  "levels": {
+    "easy":   { "model": "gpt-6-luna",    "effort": "low" },
+    "normal": { "model": "gpt-6.2-sol",   "effort": "medium" },
+    "hard":   { "model": "gpt-6.2-astra", "effort": "high" },
+    "visual": { "model": "gpt-6.1-terra", "effort": "medium" }
+  },
+  "fallback": ["gpt-6.2-sol", "gpt-6.1-sol"]
+}

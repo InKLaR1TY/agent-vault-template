@@ -1,0 +1,31 @@
+# Install instructions (for the AI agent doing the setup)
+
+Goal: give the user a shared, git-tracked vault that Claude Code and Codex read at session start and update on their own, plus a small engine (`vault.js`) that provides hooks, search, audit and task delegation between agents.
+
+You are given the unpacked release folder (the one containing this file and `install.js`).
+
+## Steps
+1. Check prerequisites: `node --version` (18 or newer) and `git --version`. If one is missing, tell the user to install it and stop.
+2. Ask the user where the vault should live (any empty or new folder, in the user's home directory or on another drive). Do not choose a folder that already holds unrelated files.
+3. Preview: `node install.js --vault "<folder>" --dry-run`. Read the output to the user in one or two lines.
+4. Install: `node install.js --vault "<folder>"`. It is idempotent: rerunning it is safe.
+5. The installer prints `Verification passed`. If it does not, read the error, fix the cause once, rerun; otherwise report the exact error to the user.
+6. Tell the user to restart Claude Code and Codex. Codex asks once to trust the new hooks: the user must approve that themselves.
+7. Open a new session in any project folder. The session-start hook should print "Shared vault: <folder>". A project card appears after the first file edit.
+
+## What the installer changes
+- Creates the vault from `vault-template/` (never overwrites existing files, skips the copy when the folder already is a vault) and runs `git init` there.
+- Copies `engine/` to `~/.agent-vault/` (`--engine <dir>` to change) and writes `config.json` with the vault path. Existing `config.json` settings are kept.
+- Merges three hooks into `~/.claude/settings.json` and `~/.codex/hooks.json`. Other settings stay; a `.bak-agent-vault-<time>` backup is written before each change.
+- Adds a managed block to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` (between `agent-vault:start` and `agent-vault:end`). A file that already has a hand-written "Shared vault" section is left alone.
+
+## Update
+Download the newer release, unpack, run `node install.js --vault "<same folder>"` again. Engine and instruction block are replaced; vault data is not touched. `node install.js --status` shows installed and package versions.
+
+## Another agent (Gemini CLI, Cursor, others)
+No hooks are available for them. Put this in that tool's rules file: read `<vault>/me/profile.md` and the matching `projects/<slug>/card.md` at the start, update them as `agents/AGENTS.md.template` describes, and run `node ~/.agent-vault/vault.js context` for the overview.
+
+## Rules
+- Never put passwords, tokens or keys into the vault.
+- Do not delete or edit anything in `my-notes/`.
+- Do not push the vault to a public repository: it will hold personal notes.
