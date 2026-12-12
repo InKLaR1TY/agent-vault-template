@@ -26,6 +26,7 @@ Here and below `V` = `node "{{ENGINE}}/vault.js"`.
 - `V audit` lists stale, oversized, broken or secret-looking entries.
 - `V stats` shows how much context the vault injects per session; run it when sessions feel heavy.
 - If a hook warns that a vault file contains a secret, remove it from the file at once.
+- If the session context has a `## Vault sync` section, sync had a problem: tell the user in one line; `V sync status` shows details and `V sync now` retries.
 
 ## Delegating to the other agent
 `V delegate --to codex --kind <code|analysis|files> --level <easy|normal|hard|visual> --title "short" --prompt-file brief.md [--verify "test command"] [--project DIR] [--attach img1,img2] [--async]`

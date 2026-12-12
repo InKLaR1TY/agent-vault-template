@@ -13,9 +13,20 @@ You are given the unpacked release folder (the one containing this file and `ins
 6. Tell the user to restart Claude Code and Codex. Codex asks once to trust the new hooks: the user must approve that themselves.
 7. Open a new session in any project folder. The session-start hook should print "Shared vault: <folder>". A project card appears after the first file edit.
 
+## Optional: sync between computers
+Ask the user in chat whether they want the vault kept in sync between computers through a PRIVATE GitHub repository. If they do:
+1. Say plainly what happens: the whole vault (notes, decisions, pictures) is pushed to a private repository of their GitHub account; GitHub CLI (`gh`) is installed if missing; they log in once in the browser. They may decline any step.
+2. Ask separately for permission to install `gh` (only needed if `gh --version` fails) and for permission to log in. Pass `--yes-install-gh` or `--yes-login` only after the user said yes to that exact step.
+3. First computer: `node install.js --vault "<folder>" --sync [--sync-repo <name>]` (default repository name `ai-vault`).
+4. If the output starts with `LOGIN_REQUIRED`, login is interactive: open the user's own visible terminal, run `gh auth login --web --git-protocol https --hostname github.com`, let the user finish in the browser (never type their credentials), then rerun the same command.
+5. Another computer: `node install.js --vault "<new or empty folder>" --sync-join <owner>/<repo>` with the same consent rules.
+6. Never make that repository public. The engine disables sync if it finds the repository public. When the user runs the installer by hand it asks these questions itself.
+7. Afterwards sessions pull at start and push in the background at the end; `node ~/.agent-vault/vault.js sync status` shows the state, `sync now` forces it.
+
 ## What the installer changes
 - Creates the vault from `vault-template/` (never overwrites existing files, skips the copy when the folder already is a vault) and runs `git init` there.
 - Copies `engine/` to `~/.agent-vault/` (`--engine <dir>` to change) and writes `config.json` with the vault path. Existing `config.json` settings are kept.
+- With `--sync`: creates the private repository, writes a minimal `.gitignore` (only `.obsidian/workspace*.json` and `_system/paths.local.json`) and `.gitattributes` (`*.md merge=union`), moves project folder paths to the machine-local `_system/paths.local.json`, and pushes everything else.
 - Merges three hooks into `~/.claude/settings.json` and `~/.codex/hooks.json`. Other settings stay; a `.bak-agent-vault-<time>` backup is written before each change.
 - Adds a managed block to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` (between `agent-vault:start` and `agent-vault:end`). A file that already has a hand-written "Shared vault" section is left alone.
 

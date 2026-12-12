@@ -47,7 +47,7 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
   const rel = (f) => path.relative(VAULT, f).split(path.sep).join('/');
   const filled = (f) => read(f).split(/\r?\n/).filter((l) => l.trim());
   const V = `node "${path.join(BASE, 'vault.js').replace(/\\/g, '/')}"`;
-  const registry = () => readJson(path.join(VAULT, '_system', 'projects.json'), {});
+  const registry = () => require('./registry')(VAULT).read();
   const stamp = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ');
 
   function walk(dir, skip) {

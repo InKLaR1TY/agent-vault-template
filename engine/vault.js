@@ -12,7 +12,6 @@ const CFG = readJson(path.join(BASE, 'config.json'), {});
 const VAULT = process.env.AGENT_VAULT_DIR || CFG.vault;
 if (!VAULT) { console.error('Vault path is not set. Run install.js or set "vault" in config.json next to vault.js.'); process.exit(1); }
 const STATE = path.join(BASE, 'state');
-const REGISTRY = path.join(VAULT, '_system', 'projects.json');
 const LIMITS = { profile: 40, card: 50, decisions: 60 };
 const NAG_EVERY_MS = 10 * 60 * 1000;
 const DONE_TASK_TTL_MS = 7 * 24 * 3600 * 1000;
@@ -25,7 +24,9 @@ const DEFAULT_LEVELS = {
   hard: { model: 'gpt-6.2-astra', effort: 'high' },
   visual: { model: 'gpt-6.1-terra', effort: 'medium' },
 };
-const BOOL_FLAGS = new Set(['async', 'inplace', 'force', 'discard', 'raw', 'exact', 'all', 'write']);
+const BOOL_FLAGS = new Set(['async', 'inplace', 'force', 'discard', 'raw', 'exact', 'all', 'write', 'quiet']);
+const REG = require('./registry')(VAULT);
+const S = require('./sync')({ VAULT, BASE, CFG, registry: REG });
 const X = require('./extras')({ VAULT, BASE: __dirname, STATE });
 
 function read(f) { try { return fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''); } catch { return ''; } }
@@ -47,12 +48,12 @@ function isThrowaway(dir) {
   if (d === norm(path.parse(d).root) || d === norm(HOME)) return true;
   const exact = ['Desktop', 'Documents', 'Downloads'].map((n) => path.join(HOME, n));
   if (exact.some((e) => d === norm(e))) return true;
-  const trees = [os.tmpdir(), path.join(HOME, 'AppData'), path.join(HOME, '.claude'), path.join(HOME, '.codex'),
+  const trees = [process.env.AGENT_VAULT_TESTING ? null : os.tmpdir(), path.join(HOME, 'AppData'), path.join(HOME, '.claude'), path.join(HOME, '.codex'),
     path.join(HOME, 'Documents', 'Codex'), path.join(HOME, 'Downloads'), BASE, VAULT, process.env.WINDIR || 'C:\\Windows'];
-  return trees.some((t) => inside(d, t));
+  return trees.filter(Boolean).some((t) => inside(d, t));
 }
 
-function registry() { return readJson(REGISTRY, {}); }
+function registry() { return REG.read(); }
 
 const pathsOf = (p) => [p.path, ...(p.also || [])].filter(Boolean);
 
@@ -86,7 +87,7 @@ function register(cwd, exact, forcedSlug, also) {
       const reg = registry();
       const cur = reg[found.slug].also || [];
       const add = also.filter((a) => !pathsOf(reg[found.slug]).some((x) => norm(x) === norm(a)));
-      if (add.length) { reg[found.slug].also = cur.concat(add); write(REGISTRY, JSON.stringify(reg, null, 2) + '\n'); }
+      if (add.length) { reg[found.slug].also = cur.concat(add); REG.write(reg); }
     }
     return found;
   }
@@ -94,12 +95,13 @@ function register(cwd, exact, forcedSlug, also) {
   const root = exact ? path.resolve(cwd) : rootOf(cwd);
   const clean = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-+|-+$/g, '') || 'project';
   const reg = registry();
-  let slug = forcedSlug && !reg[forcedSlug] ? forcedSlug : clean(path.basename(root));
-  if (reg[slug]) slug = clean(path.basename(path.dirname(root)) + '-' + path.basename(root));
-  for (let i = 2; reg[slug]; i++) slug = clean(path.basename(root)) + '-' + i;
-  reg[slug] = { path: root, created: today() };
+  const free = (s) => !reg[s] || (!reg[s].path && !reg[s].about);
+  let slug = forcedSlug && free(forcedSlug) ? forcedSlug : clean(path.basename(root));
+  if (!free(slug)) slug = clean(path.basename(path.dirname(root)) + '-' + path.basename(root));
+  for (let i = 2; !free(slug); i++) slug = clean(path.basename(root)) + '-' + i;
+  reg[slug] = { ...(reg[slug] || {}), path: root, created: (reg[slug] && reg[slug].created) || today() };
   if (also && also.length) reg[slug].also = also;
-  write(REGISTRY, JSON.stringify(reg, null, 2) + '\n');
+  REG.write(reg);
   const dir = projectDir(slug);
   for (const sub of ['tasks', 'assets']) fs.mkdirSync(path.join(dir, sub), { recursive: true });
   fs.mkdirSync(path.join(VAULT, 'my-notes', slug), { recursive: true });
@@ -310,6 +312,7 @@ function hookPostTool(input) {
 function hookStop(input) {
   if (process.env.AGENT_VAULT_DELEGATED) return;
   snapshot();
+  try { S.pushInBackground(__filename); } catch { /* sync must never break the hook */ }
   const f = stateFile(input.session_id);
   const s = readJson(f, {});
   if (!s.dirtySince) return;
@@ -661,6 +664,18 @@ function parseArgs(argv) {
   return o;
 }
 
+function syncCommand(sub, o) {
+  const say = (m) => { if (!o.quiet) console.log(m); };
+  if (sub === 'status') { console.log(S.status()); return; }
+  if (sub === 'pull') { snapshot(); const w = S.pull(); if (w) { console.error(w); process.exitCode = 1; } else say('Pull done.'); return; }
+  if (sub === 'push') { snapshot(); const w = S.push(); if (w && w !== 'busy') { console.error(w); process.exitCode = 1; } else say('Push done.'); return; }
+  if (sub === 'now') { snapshot(); const w = S.pull() || S.push(); if (w && w !== 'busy') { console.error(w); process.exitCode = 1; } else say('Synced.'); return; }
+  if (sub === 'init') { snapshot(); S.init({ repo: o.repo, url: o.url, remote: o.remote }, say); return; }
+  if (sub === 'enable') { S.enable(say); return; }
+  if (sub === 'off') { S.disable(); say('Sync disabled.'); return; }
+  throw new Error('usage: sync status|pull|push|now|init [--repo name | --url git-url]|enable|off');
+}
+
 function main() {
   const o = parseArgs(process.argv.slice(2));
   const [cmd, sub] = o._;
@@ -671,7 +686,12 @@ function main() {
       try { input = JSON.parse(fs.readFileSync(0, 'utf8')); } catch { /* no stdin */ }
       if (!fs.existsSync(VAULT)) return;
       const agent = o.agent || 'claude';
-      if (sub === 'session-start') { snapshot(); process.stdout.write(context(input.cwd || process.cwd(), agent, input.session_id)); remember(input, agent); }
+      if (sub === 'session-start') {
+        snapshot();
+        const warn = S.pull();
+        process.stdout.write(context(input.cwd || process.cwd(), agent, input.session_id) + (warn ? `\n\n## Vault sync\n${warn}\n` : ''));
+        remember(input, agent);
+      }
       else if (sub === 'post-tool') { hookPostTool(input); remember(input, agent); }
       else if (sub === 'stop') { hookStop(input); remember(input, agent); }
     } catch (e) {
@@ -684,6 +704,7 @@ function main() {
     if (cmd === 'find') { console.log(X.find(o._.slice(1), o)); return; }
     if (cmd === 'last') { const p = findProject(process.cwd()); console.log(X.last(sub, o.project || (p && p.slug))); return; }
     if (cmd === 'stats') { console.log(stats(o)); return; }
+    if (cmd === 'sync') return syncCommand(sub, o);
     if (cmd === 'audit') { console.log(o.write ? X.writeAudit() : X.audit()); return; }
     if (cmd === 'run') { const r = runTask(sub); if (!process.stdout.isTTY) return; printResult(r.text, sub); return; }
     if (cmd === 'finish') return finish(o);

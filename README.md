@@ -16,9 +16,20 @@ Requirements: Node 18+, git. Windows, macOS and Linux paths are handled; hooks a
 ## What the engine gives you
 - Session-start hook: profile, project card, recipes, notes and tasks are loaded automatically.
 - `vault.js find`, `audit`, `last`, `delegate`, `finish`: search, review, read the other agent's last session, hand work to it.
+- `vault.js sync`: pull and push of the vault through a private repository.
 - `vault.js stats`: how many characters and tokens the vault costs per session, which files are biggest or over their limits.
 - Secret guard: if an agent writes something that looks like a key or password into the vault, it is warned at once (the value itself is never printed).
 - `node install.js --status` or `--check-update` tells you when a newer release exists (set `AGENT_VAULT_NO_NETWORK=1` to disable).
+
+## Sync between computers
+Keep one vault on several computers through a private GitHub repository.
+- First computer: `node install.js --vault <folder> --sync`. The installer asks permission before installing GitHub CLI (`gh`) and before logging you in, creates a private repository `ai-vault`, and pushes the whole vault. Pictures and notes included, nothing is ignored except two per-computer files.
+- Another computer: `node install.js --vault <new folder> --sync-join <owner>/ai-vault`.
+- A session start pulls changes, the end of a session pushes in the background. If the network is down, work goes on locally and the agent sees a short warning.
+- Project folders live at different paths on each computer, so the paths are kept in `_system/paths.local.json`, which is never synced. Open a project folder with the same name on the new computer and it reconnects to its existing notes.
+- Markdown files merge with the `union` strategy: two edits to the same file are both kept, so you may need to tidy a duplicated line.
+- If the repository turns out to be public, sync switches itself off.
+- Commands: `node ~/.agent-vault/vault.js sync status|now|pull|push|off`.
 
 ## Layout
 - `vault-template/` empty vault skeleton and its README

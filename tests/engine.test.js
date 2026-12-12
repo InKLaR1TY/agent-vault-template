@@ -16,7 +16,7 @@ function setup() {
   fs.mkdirSync(engine, { recursive: true });
   fs.mkdirSync(path.join(vault, 'me'), { recursive: true });
   fs.mkdirSync(home, { recursive: true });
-  for (const f of ['vault.js', 'extras.js']) fs.copyFileSync(path.join(ENGINE_SRC, f), path.join(engine, f));
+  for (const f of fs.readdirSync(ENGINE_SRC).filter((n) => n.endsWith('.js'))) fs.copyFileSync(path.join(ENGINE_SRC, f), path.join(engine, f));
   fs.writeFileSync(path.join(engine, 'config.json'), JSON.stringify({ vault }));
   fs.writeFileSync(path.join(vault, 'me', 'profile.md'), '# Profile\n- clean\n');
   const env = { ...process.env, USERPROFILE: home, HOME: home, AGENT_VAULT_HOME: engine, AGENT_VAULT_NO_NETWORK: '1' };

@@ -11,8 +11,9 @@ const ROOT = __dirname;
 const HOME = os.homedir();
 const START = '<!-- agent-vault:start -->';
 const END = '<!-- agent-vault:end -->';
-const ENGINE_FILES = ['vault.js', 'extras.js'];
+const ENGINE_FILES = ['vault.js', 'extras.js', 'registry.js', 'sync.js'];
 const USAGE = `Usage: node install.js --vault <dir> [--engine <dir>] [--agents claude,codex] [--dry-run] [--no-hooks] [--no-instructions] [--force-instructions]
+       sync via a private GitHub repo: add --sync [--sync-repo <name>] on the first computer, or --sync-join <owner/name> on another one; consent flags for unattended runs: --yes-install-gh --yes-login (use them only after the user agreed)
        node install.js --status [--engine <dir>]
        node install.js --check-update [--engine <dir>]
 Defaults: engine ${path.join(HOME, '.agent-vault')}, agents claude,codex. Existing vault data is never overwritten.
@@ -25,8 +26,8 @@ function parse(argv) {
     const a = argv[i];
     if (!a.startsWith('--')) throw new Error(`Unexpected argument: ${a}`);
     const k = a.slice(2);
-    if (['dry-run', 'no-hooks', 'no-instructions', 'force-instructions', 'status', 'check-update', 'help'].includes(k)) o[k] = true;
-    else if (['vault', 'engine', 'agents'].includes(k)) {
+    if (['dry-run', 'no-hooks', 'no-instructions', 'force-instructions', 'status', 'check-update', 'help', 'sync', 'yes-install-gh', 'yes-login'].includes(k)) o[k] = true;
+    else if (['vault', 'engine', 'agents', 'sync-repo', 'sync-url', 'sync-join'].includes(k)) {
       if (i + 1 >= argv.length) throw new Error(`--${k} needs a value`);
       o[k] = argv[++i];
     } else throw new Error(`Unknown option: ${a}`);
@@ -123,6 +124,10 @@ function main() {
   const put = (f, s) => { if (!dry) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, s, 'utf8'); } };
   const backup = (f) => { if (fs.existsSync(f) && !dry) fs.copyFileSync(f, `${f}.bak-agent-vault-${stamp()}`); };
 
+  const wantSync = !!(o.sync || o['sync-join'] || o['sync-url']);
+  if (o['sync-join'] && (o.sync || o['sync-url'])) throw new Error('Use only one of --sync, --sync-url and --sync-join.');
+  if (o['sync-join']) joinVault(o, vault, say, dry);
+  else if (wantSync && !o['sync-url']) ensureGh(o, say, dry);
   installVault(vault, say, dry);
   installEngine(engine, vault, version, say, put, backup, dry);
   const cmdBase = `node "${fwd(path.join(engine, 'vault.js'))}"`;
@@ -135,7 +140,103 @@ function main() {
     if (agents.includes('codex')) instructions(path.join(HOME, '.codex', 'AGENTS.md'), 'AGENTS.md.template', vault, engine, o['force-instructions'], say, put, backup);
   }
   if (!dry) verify(engine, vault);
+  if (wantSync) setupSync(o, vault, engine, say, dry);
   say(`Done. Restart Claude Code and Codex so they pick up the hooks. Codex asks you to trust the new hooks once.`);
+}
+
+function findGh() {
+  if (process.env.AGENT_VAULT_GH) return process.env.AGENT_VAULT_GH === 'none' ? null : process.env.AGENT_VAULT_GH;
+  const names = process.platform === 'win32' ? ['gh.exe', 'gh'] : ['gh'];
+  const extra = process.platform === 'win32'
+    ? [path.join(HOME, 'AppData', 'Local', 'Microsoft', 'WinGet', 'Links'), 'C:\\Program Files\\GitHub CLI']
+    : ['/usr/local/bin', '/opt/homebrew/bin', '/usr/bin'];
+  for (const d of (process.env.PATH || '').split(path.delimiter).filter(Boolean).concat(extra)) {
+    for (const n of names) { const f = path.join(d, n); if (fs.existsSync(f)) return f; }
+  }
+  return null;
+}
+
+function askSync(question) {
+  process.stdout.write(`${question} [y/N] `);
+  const buf = Buffer.alloc(1);
+  let line = '';
+  for (;;) {
+    let n = 0;
+    try { n = fs.readSync(0, buf, 0, 1, null); } catch (e) { if (e.code === 'EAGAIN') continue; break; }
+    if (!n) break;
+    const c = buf.toString();
+    if (c === '\n') break;
+    line += c;
+  }
+  return /^y(es)?$/i.test(line.trim());
+}
+
+function consent(question, flag, say) {
+  if (flag) { say(`${question} yes (allowed by flag)`); return true; }
+  if (process.stdin.isTTY && process.stdout.isTTY) return askSync(question);
+  say(`${question} not allowed: no terminal to ask in and no consent flag was given.`);
+  return false;
+}
+
+function ensureGh(o, say, dry) {
+  let gh = findGh();
+  if (!gh) {
+    if (dry) { say('GitHub CLI (gh) is missing: the installer would ask permission to install it.'); return null; }
+    if (!consent('GitHub CLI (gh) is needed to create the private repository. Install it now?', o['yes-install-gh'], say)) {
+      throw new Error('GitHub sync needs gh and installing it was not allowed. Ask the user, then rerun with --yes-install-gh, or install gh yourself (https://cli.github.com).');
+    }
+    if (process.platform === 'win32') {
+      const r = spawnSync('winget', ['install', '--id', 'GitHub.cli', '-e', '--source', 'winget', '--scope', 'user', '--accept-package-agreements', '--accept-source-agreements'], { stdio: 'inherit' });
+      if (r.status !== 0) throw new Error('winget could not install gh. Install it from https://cli.github.com and rerun.');
+    } else if (process.platform === 'darwin' && spawnSync('brew', ['--version']).status === 0) {
+      const r = spawnSync('brew', ['install', 'gh'], { stdio: 'inherit' });
+      if (r.status !== 0) throw new Error('brew could not install gh. Install it from https://cli.github.com and rerun.');
+    } else {
+      throw new Error('Install gh with your package manager (https://github.com/cli/cli/blob/trunk/docs/install_linux.md) and rerun.');
+    }
+    gh = findGh();
+    if (!gh) throw new Error('gh was installed but is not visible yet. Open a new terminal and rerun the same command.');
+  }
+  if (dry) { say(`gh found: ${gh}`); return gh; }
+  if (spawnSync(gh, ['auth', 'status', '--hostname', 'github.com'], { encoding: 'utf8' }).status !== 0) {
+    if (!consent('You are not logged in to GitHub. Log in now (a browser window opens)?', o['yes-login'], say)) {
+      throw new Error('GitHub sync needs a GitHub login and it was not allowed. Ask the user, then rerun with --yes-login.');
+    }
+    if (!(process.stdin.isTTY && process.stdout.isTTY)) {
+      throw new Error('LOGIN_REQUIRED: gh login is interactive. Ask the user to run this in their own terminal, then rerun the same command:\n  gh auth login --web --git-protocol https --hostname github.com');
+    }
+    const r = spawnSync(gh, ['auth', 'login', '--web', '--git-protocol', 'https', '--hostname', 'github.com'], { stdio: 'inherit' });
+    if (r.status !== 0) throw new Error('GitHub login did not finish. Rerun the command to try again.');
+  }
+  spawnSync(gh, ['auth', 'setup-git', '--hostname', 'github.com'], { encoding: 'utf8' });
+  return gh;
+}
+
+function joinVault(o, vault, say, dry) {
+  const target = o['sync-join'];
+  if (fs.existsSync(vault) && fs.readdirSync(vault).length) throw new Error(`${vault} is not empty. Joining needs a new or empty folder.`);
+  const viaGh = /^[\w.-]+\/[\w.-]+$/.test(target) && !fs.existsSync(target);
+  if (dry) { say(`Would clone ${target} into ${vault}.`); return; }
+  let r;
+  if (viaGh) {
+    const gh = ensureGh(o, say, dry);
+    r = spawnSync(gh, ['repo', 'clone', target, vault], { stdio: 'inherit' });
+  } else {
+    r = spawnSync('git', ['clone', target, vault], { stdio: 'inherit', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  }
+  if (r.status !== 0) throw new Error(`Could not clone ${target}.`);
+  say(`Cloned ${target} into ${vault}.`);
+}
+
+function setupSync(o, vault, engine, say, dry) {
+  if (dry) { say('Would create or connect the private repository, move project paths to a machine-local file and push the vault.'); return; }
+  let args;
+  if (o['sync-join']) args = ['sync', 'enable'];
+  else if (o['sync-url']) args = ['sync', 'init', '--url', o['sync-url']];
+  else args = ['sync', 'init', '--repo', o['sync-repo'] || 'ai-vault'];
+  const r = spawnSync(process.execPath, [path.join(engine, 'vault.js'), ...args], { stdio: 'inherit', env: { ...process.env, AGENT_VAULT_HOME: engine } });
+  if (r.status !== 0) throw new Error('Sync setup failed (see above). The vault and engine are installed; fix the cause and rerun the same command.');
+  console.log('Sync is on: the vault is pulled when a session starts and pushed in the background when it ends.');
 }
 
 function installVault(vault, say, dry) {

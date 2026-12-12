@@ -14,7 +14,7 @@ const GENERIC = [
   ['jwt', /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/],
   ['credential assignment', /(password|passwd|token|secret|api[_-]?key)["']?\s*[:=]\s*["']?(?=[^\s"'<>{}$()]*\d)(?=[^\s"'<>{}$()]*[A-Za-z])[^\s"'<>{}$()]{8,}/i],
   ['e-mail address', /[A-Za-z0-9._%+-]+@(?!localhost\b)[A-Za-z0-9.-]+\.[A-Za-z]{2,}/],
-  ['absolute Windows path', /\b[A-Za-z]:[\\/]{1,2}(?![\\/]?(?:Windows|<))[A-Za-z0-9_.-]+/],
+  ['absolute Windows path', /\b[A-Za-z]:[\\/]{1,2}(?![\\/]?(?:Windows|Program Files|<))[A-Za-z0-9_.-]+/],
   ['user home path', /\/(?:Users|home)\/[A-Za-z0-9_.-]+\//],
   ['ip address', /\b(?:\d{1,3}\.){3}\d{1,3}\b/],
 ];
