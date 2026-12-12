@@ -20,7 +20,7 @@ You are given the unpacked release folder (the one containing this file and `ins
 - Adds a managed block to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` (between `agent-vault:start` and `agent-vault:end`). A file that already has a hand-written "Shared vault" section is left alone.
 
 ## Update
-Download the newer release, unpack, run `node install.js --vault "<same folder>"` again. Engine and instruction block are replaced; vault data is not touched. `node install.js --status` shows installed and package versions.
+Download the newer release, unpack, run `node install.js --vault "<same folder>"` again. Engine and instruction block are replaced; vault data is not touched. `node install.js --status` shows installed and package versions and whether a newer release exists (`--check-update` for that alone).
 
 ## Another agent (Gemini CLI, Cursor, others)
 No hooks are available for them. Put this in that tool's rules file: read `<vault>/me/profile.md` and the matching `projects/<slug>/card.md` at the start, update them as `agents/AGENTS.md.template` describes, and run `node ~/.agent-vault/vault.js context` for the overview.

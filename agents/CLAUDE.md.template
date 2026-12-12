@@ -24,6 +24,8 @@ Here and below `V` = `node "{{ENGINE}}/vault.js"`.
 - Hosting, domains, repos, accounts and expiry dates live in `shared/services.md`; update it when any of these change. `Expires` cells are YYYY-MM-DD or unknown.
 - Search before reading many files: `V find <words> [--project slug] [--all]`.
 - `V audit` lists stale, oversized, broken or secret-looking entries.
+- `V stats` shows how much context the vault injects per session; run it when sessions feel heavy.
+- If a hook warns that a vault file contains a secret, remove it from the file at once.
 
 ## Delegating to the other agent
 `V delegate --to codex --kind <code|analysis|files> --level <easy|normal|hard|visual> --title "short" --prompt-file brief.md [--verify "test command"] [--project DIR] [--attach img1,img2] [--async]`

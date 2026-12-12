@@ -4,6 +4,8 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { spawnSync } = require('child_process');
+const https = require('https');
+const http = require('http');
 
 const ROOT = __dirname;
 const HOME = os.homedir();
@@ -12,7 +14,10 @@ const END = '<!-- agent-vault:end -->';
 const ENGINE_FILES = ['vault.js', 'extras.js'];
 const USAGE = `Usage: node install.js --vault <dir> [--engine <dir>] [--agents claude,codex] [--dry-run] [--no-hooks] [--no-instructions] [--force-instructions]
        node install.js --status [--engine <dir>]
-Defaults: engine ${path.join(HOME, '.agent-vault')}, agents claude,codex. Existing vault data is never overwritten.`;
+       node install.js --check-update [--engine <dir>]
+Defaults: engine ${path.join(HOME, '.agent-vault')}, agents claude,codex. Existing vault data is never overwritten.
+--status and --check-update ask GitHub for the latest release; set AGENT_VAULT_NO_NETWORK=1 to skip that.`;
+const RELEASE_URL = 'https://api.github.com/repos/InKLaR1TY/agent-vault-template/releases/latest';
 
 function parse(argv) {
   const o = { agents: 'claude,codex' };
@@ -20,7 +25,7 @@ function parse(argv) {
     const a = argv[i];
     if (!a.startsWith('--')) throw new Error(`Unexpected argument: ${a}`);
     const k = a.slice(2);
-    if (['dry-run', 'no-hooks', 'no-instructions', 'force-instructions', 'status', 'help'].includes(k)) o[k] = true;
+    if (['dry-run', 'no-hooks', 'no-instructions', 'force-instructions', 'status', 'check-update', 'help'].includes(k)) o[k] = true;
     else if (['vault', 'engine', 'agents'].includes(k)) {
       if (i + 1 >= argv.length) throw new Error(`--${k} needs a value`);
       o[k] = argv[++i];
@@ -34,6 +39,54 @@ const same = (a, b) => path.resolve(a).replace(/[\\/]+$/, '').toLowerCase() === 
 const fwd = (p) => p.split(path.sep).join('/');
 const stamp = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
 
+function parseSemver(v) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(v || '').trim());
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+function compareSemver(a, b) {
+  const x = parseSemver(a), y = parseSemver(b);
+  if (!x || !y) return null;
+  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] < y[i] ? -1 : 1;
+  return 0;
+}
+function fetchLatestRelease() {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (!done) { done = true; clearTimeout(timer); resolve(v); } };
+    let req;
+    const timer = setTimeout(() => { try { req && req.destroy(); } catch {} finish(null); }, 3000);
+    try {
+      const url = process.env.AGENT_VAULT_RELEASE_URL || RELEASE_URL;
+      const lib = /^http:/i.test(url) ? http : https;
+      req = lib.get(url, { headers: { 'User-Agent': 'agent-vault-installer', Accept: 'application/vnd.github+json' }, timeout: 3000 }, (res) => {
+        if (res.statusCode !== 200) { res.resume(); finish(null); return; }
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (c) => { body += c; if (body.length > 1048576) { req.destroy(); finish(null); } });
+        res.on('end', () => {
+          try {
+            const j = JSON.parse(body);
+            finish(j && typeof j.tag_name === 'string' ? { tag: j.tag_name, url: typeof j.html_url === 'string' ? j.html_url : null } : null);
+          } catch { finish(null); }
+        });
+        res.on('error', () => finish(null));
+      });
+      req.on('timeout', () => { req.destroy(); finish(null); });
+      req.on('error', () => finish(null));
+    } catch { finish(null); }
+  });
+}
+async function checkUpdate(installed, vault) {
+  if (process.env.AGENT_VAULT_NO_NETWORK === '1') return;
+  const latest = await fetchLatestRelease();
+  const c = latest ? compareSemver(installed, latest.tag) : null;
+  if (c === null) { console.log('Update check: unavailable (offline)'); return; }
+  if (c >= 0) { console.log(`Update check: up to date (${installed})`); return; }
+  const v = latest.tag.replace(/^v/, '');
+  const page = latest.url || 'https://github.com/InKLaR1TY/agent-vault-template/releases/latest';
+  console.log(`Update check: newer version ${v} is available: ${page}\nDownload the zip, unpack it and rerun: node install.js --vault ${vault || '<same folder>'}`);
+}
+
 function main() {
   const o = parse(process.argv.slice(2));
   if (o.help) { console.log(USAGE); return; }
@@ -43,8 +96,17 @@ function main() {
   if (o.status) {
     const have = (readText(path.join(engine, 'VERSION')) || 'not installed').trim();
     const cfg = readText(path.join(engine, 'config.json'));
-    console.log(`Package version: ${version}\nInstalled engine: ${have} (${engine})\nVault: ${cfg ? JSON.parse(cfg).vault : 'unknown'}`);
-    return;
+    const vaultPath = cfg ? JSON.parse(cfg).vault : 'unknown';
+    console.log(`Package version: ${version}\nInstalled engine: ${have} (${engine})\nVault: ${vaultPath}`);
+    return checkUpdate(parseSemver(have) ? have : version, cfg ? vaultPath : null);
+  }
+
+  if (o['check-update']) {
+    const have = (readText(path.join(engine, 'VERSION')) || '').trim();
+    const cfg = readText(path.join(engine, 'config.json'));
+    let vaultPath = null;
+    try { vaultPath = cfg ? JSON.parse(cfg).vault : null; } catch {}
+    return checkUpdate(parseSemver(have) ? have : version, vaultPath);
   }
 
   if (!o.vault) throw new Error(`--vault is required.\n${USAGE}`);
@@ -215,4 +277,6 @@ function verify(engine, vault) {
   console.log('Verification passed: vault.js context runs.');
 }
 
-try { main(); } catch (e) { console.error(`Error: ${e.message}`); process.exit(1); }
+if (require.main === module) {
+  try { Promise.resolve(main()).catch((e) => { console.error(`Error: ${e.message}`); process.exit(1); }); } catch (e) { console.error(`Error: ${e.message}`); process.exit(1); }
+} else module.exports = { parseSemver, compareSemver, fetchLatestRelease };

@@ -19,6 +19,19 @@ const SECRET_RE = [
   /(password|passwd|pwd|token|secret|api[_-]?key|пароль(\s+от\s+[^\s:=]+)?)["']?\s*[:=]\s*["']?(?=[^\s"'<>{}$()]*\d)(?=[^\s"'<>{}$()]*[A-Za-z])[^\s"'<>{}$()]{8,}/i,
 ];
 const hasSecret = (l) => SECRET_RE.some((r) => r.test(l));
+const secretLines = (text) => {
+  const hits = [];
+  String(text).split(/\r?\n/).forEach((l, i) => { if (hasSecret(l)) hits.push(i + 1); });
+  return hits;
+};
+const limitFor = (r) => {
+  if (r === 'me/profile.md') return LIMITS.profile;
+  if (r === 'shared/services.md') return LIMITS.services;
+  if (r.startsWith('playbooks/')) return LIMITS.playbook;
+  if (/^projects\/[^/]+\/reference\//.test(r)) return LIMITS.reference;
+  const m = r.match(/^projects\/[^/]+\/(card|decisions|handoff)\.md$/);
+  return m ? LIMITS[m[1]] : 0;
+};
 function redactText(text) {
   return String(text)
     .replace(/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)/g, '(private key hidden)')
@@ -221,20 +234,11 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
     const today = new Date(now - new Date(now).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
     const reg = registry();
 
-    const limitFor = (r) => {
-      if (r === 'me/profile.md') return LIMITS.profile;
-      if (r === 'shared/services.md') return LIMITS.services;
-      if (r.startsWith('playbooks/')) return LIMITS.playbook;
-      if (/^projects\/[^/]+\/reference\//.test(r)) return LIMITS.reference;
-      const m = r.match(/^projects\/[^/]+\/(card|decisions|handoff)\.md$/);
-      return m ? LIMITS[m[1]] : 0;
-    };
-
     for (const f of walk(VAULT, ['assets', 'node_modules', 'my-notes', 'backfill'])) {
       const r = rel(f);
       if (r === '_system/audit.md') continue;
       const lines = read(f).split(/\r?\n/);
-      lines.forEach((l, i) => { if (hasSecret(l)) add('Possible secrets', `${r}:${i + 1}`); });
+      secretLines(read(f)).forEach((n) => add('Possible secrets', `${r}:${n}`));
       const max = limitFor(r);
       if (!max) continue;
       const full = lines.filter((l) => l.trim());
@@ -279,5 +283,65 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
     return `# Vault audit ${today}\n${total ? `${total} item(s) to check.\n\n${body}` : 'No mechanical problems found.'}\n`;
   }
 
-  return { toolsBlock, projectBlock, recordSession, find, last, audit, writeAudit: () => { const t = audit(); write(path.join(VAULT, '_system', 'audit.md'), t); return t; } };
+  function secretWarning(files) {
+    const notes = [];
+    for (const f of files) {
+      const r = path.relative(VAULT, f).split(path.sep).join('/');
+      if (!r || r.startsWith('..') || path.isAbsolute(r) || r === 'my-notes' || r.startsWith('my-notes/') || r.startsWith('.git/')) continue;
+      let st;
+      try { st = fs.statSync(f); } catch { continue; }
+      if (!st.isFile() || st.size > 2 * 1024 * 1024) continue;
+      const hits = secretLines(read(f));
+      if (hits.length) notes.push(`${r}: line ${hits.slice(0, 10).join(', ')}${hits.length > 10 ? ' (and more)' : ''}`);
+    }
+    if (!notes.length) return '';
+    return 'Vault secret warning: possible secret (password, token or key) written to the vault. Remove it from the file now and keep it out of the vault; refer to where it is stored instead. ' + notes.join('; ');
+  }
+
+  function allFiles(dir) {
+    let out = [];
+    for (const e of ls(dir)) {
+      const f = path.join(dir, e.name);
+      if (e.isDirectory()) { if (e.name !== '.git' && e.name !== 'node_modules') out = out.concat(allFiles(f)); }
+      else out.push(f);
+    }
+    return out;
+  }
+
+  function stats(report) {
+    const { slug, sections, total, cap, truncated } = report;
+    const tok = (n) => Math.ceil(n / 4);
+    const pad = (s, n) => String(s).padEnd(n);
+    const lines = [`# Vault stats${slug ? ` (project ${slug})` : ' (no project for this folder)'}`, '', 'Session-start context (chars, ~tokens = chars/4):'];
+    for (const x of sections) lines.push(`  ${pad(x.label, 44)} ${String(x.chars).padStart(6)} ${String(tok(x.chars)).padStart(6)}`);
+    lines.push(`  ${pad('TOTAL sent' + (truncated ? ' (cut by cap)' : ''), 44)} ${String(total).padStart(6)} ${String(tok(total)).padStart(6)}`);
+    lines.push(`  Share of cap: ${(total / cap * 100).toFixed(1)}% of ${cap} chars`);
+    const files = allFiles(VAULT);
+    const area = {};
+    for (const f of files) {
+      const r = rel(f);
+      const k = r.includes('/') ? r.split('/')[0] : '(root)';
+      area[k] = area[k] || { n: 0, bytes: 0 };
+      area[k].n++;
+      area[k].bytes += (() => { try { return fs.statSync(f).size; } catch { return 0; } })();
+    }
+    lines.push('', `Vault: ${files.length} files, ${Object.keys(registry()).length} registered projects`, 'Files by area (count, KB):');
+    for (const [k, v] of Object.entries(area).sort((a, b) => b[1].n - a[1].n)) lines.push(`  ${pad(k, 20)} ${String(v.n).padStart(5)} ${String(Math.round(v.bytes / 1024)).padStart(7)}`);
+    const sized = files.map((f) => { try { return { f, size: fs.statSync(f).size }; } catch { return { f, size: 0 }; } }).sort((a, b) => b.size - a.size).slice(0, 5);
+    lines.push('', 'Largest files:');
+    for (const x of sized) lines.push(`  ${String(x.size).padStart(8)} B  ${rel(x.f)}`);
+    const over = [];
+    for (const f of walk(VAULT, ['assets', 'node_modules', 'my-notes', 'backfill'])) {
+      const r = rel(f);
+      const max = limitFor(r);
+      if (!max) continue;
+      const n = filled(f).length;
+      if (n > max) over.push(`  ${r}: ${n} lines, limit ${max}`);
+    }
+    lines.push('', over.length ? `Files over their line limit (${over.length}):` : 'Files over their line limit: none');
+    lines.push(...over);
+    return lines.join('\n');
+  }
+
+  return { secretWarning, stats, toolsBlock, projectBlock, recordSession, find, last, audit, writeAudit: () => { const t = audit(); write(path.join(VAULT, '_system', 'audit.md'), t); return t; } };
 };

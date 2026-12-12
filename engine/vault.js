@@ -177,15 +177,18 @@ function snapshot() {
   run(['-c', 'user.name=agent-vault', '-c', 'user.email=agent-vault@localhost', 'commit', '-q', '-m', 'auto snapshot']);
 }
 
-function context(cwd, agent, sessionId) {
-  const proj = findProject(cwd);
+function buildContext(proj, agent, sessionId, dry) {
   const seenFile = path.join(STATE, 'seen.json');
   const seen = readJson(seenFile, {});
   const seenKey = `${agent}:${proj ? proj.slug : '-'}`;
   const last = seen[seenKey] || 0;
   const out = [`# Shared vault: ${VAULT}`, '', '## About the user (me/profile.md)', read(path.join(VAULT, 'me', 'profile.md')).trim()];
+  const marks = [['Header + user profile', 0]];
+  const mark = (label) => marks.push([label, out.length]);
   let warns = lint(path.join(VAULT, 'me', 'profile.md'), LIMITS.profile);
+  mark('Vault tools (playbooks, search hint)');
   out.push(...X.toolsBlock(proj && proj.slug));
+  mark('Projects without a folder');
   const folderless = Object.entries(registry()).filter(([, p]) => !p.path && p.about);
   if (folderless.length) {
     out.push('', '## Projects without a folder (read projects/<slug>/card.md when the task is about them)');
@@ -194,21 +197,26 @@ function context(cwd, agent, sessionId) {
 
   let cardAt = -1;
   if (proj) {
-    purgeOldTasks(proj.slug);
+    if (!dry) purgeOldTasks(proj.slug);
     const dir = projectDir(proj.slug);
     const card = path.join(dir, 'card.md');
     const dec = path.join(dir, 'decisions.md');
+    mark('Handoff, previous session, detail files');
     try { out.push(...X.projectBlock(proj.slug, sessionId)); } catch (e) { out.push('', 'Vault: could not read handoff or session list: ' + e.message); }
+    mark('Project card');
     out.push('', `## Project "${proj.slug}" (${rel(card)})`);
     cardAt = out.push(read(card).trim()) - 1;
+    mark('Decisions and archive pointers');
     const n = read(dec).split(/\r?\n/).filter((l) => l.trim()).length;
     if (n > 1) out.push('', `Decisions and gotchas: ${rel(dec)} (${n} lines). Read it before changing design or debugging.`);
     if (fs.existsSync(path.join(dir, 'cloud-project.md'))) out.push(`Claude cloud project (claude.ai/code) behind this folder: ${rel(path.join(dir, 'cloud-project.md'))}.`);
     if (fs.existsSync(path.join(dir, 'archive.md'))) out.push(`Imported history of past chats: ${rel(path.join(dir, 'archive.md'))} (open only when you need background the card lacks).`);
     warns = warns.concat(lint(card, LIMITS.card), lint(dec, LIMITS.decisions));
     const all = mdFiles(path.join(dir, 'tasks'), false);
+    mark('Open tasks addressed to the agent');
     const mine = all.filter((f) => meta(f, 'to') === agent && meta(f, 'status') === 'open');
     if (mine.length) out.push('', '## Open tasks addressed to you', ...mine.map((f) => `- ${rel(f)} (from ${meta(f, 'from')}): ${title(f)}`));
+    mark('Delegated tasks');
     const sent = all.filter((f) => meta(f, 'from') === agent && ['queued', 'running', 'done', 'failed'].includes(meta(f, 'status')));
     if (sent.length) {
       out.push('', `## Tasks you delegated (read a result: node "${path.join(BASE, 'vault.js').replace(/\\/g, '/')}" result <id>; delete the task file once consumed)`);
@@ -218,27 +226,47 @@ function context(cwd, agent, sessionId) {
       }
     }
   } else {
+    mark('No-project notice');
     out.push('', 'No project card for this folder yet. One is created automatically after files are edited here.');
   }
 
+  mark("User's own notes list");
   const notes = userNotes(proj && proj.slug);
   if (notes.length) {
     out.push('', "## User's own notes (read-only; open the ones relevant to the task, NEW ones first)");
     for (const f of notes.slice(0, 15)) out.push(`- ${rel(f)}${mtime(f) > last ? ' [NEW]' : ''}: ${title(f)}`);
     if (notes.length > 15) out.push(`- ...and ${notes.length - 15} older notes in my-notes/`);
   }
+  mark('Maintenance warnings');
   if (warns.length) out.push('', '## Vault maintenance needed', ...warns.map((w) => '- ' + w));
 
-  seen[seenKey] = Date.now();
-  write(seenFile, JSON.stringify(seen));
+  if (!dry) { seen[seenKey] = Date.now(); write(seenFile, JSON.stringify(seen)); }
   let text = out.join('\n');
   if (text.length > MAX_CONTEXT && cardAt >= 0) {
     const keep = Math.max(1200, out[cardAt].length - (text.length - MAX_CONTEXT) - 80);
     if (keep < out[cardAt].length) out[cardAt] = out[cardAt].slice(0, keep) + '\n...(card shortened here: open the file)';
     text = out.join('\n');
   }
+  const sections = marks.map(([label, from], i) => {
+    const to = i + 1 < marks.length ? marks[i + 1][1] : out.length;
+    const chunk = out.slice(from, to);
+    return { label, chars: chunk.length ? chunk.join('\n').length + (from > 0 ? 1 : 0) : 0 };
+  }).filter((x) => x.chars > 0);
   if (text.length > MAX_CONTEXT) text = text.slice(0, MAX_CONTEXT) + '\n...(truncated: open the files above)';
-  return text;
+  return { text, sections, cap: MAX_CONTEXT };
+}
+
+function context(cwd, agent, sessionId) { return buildContext(findProject(cwd), agent, sessionId, false).text; }
+
+function stats(o) {
+  let proj = null;
+  if (o.project) {
+    const p = registry()[o.project];
+    if (!p) throw new Error('unknown project: ' + o.project);
+    proj = { slug: o.project, path: p.path };
+  } else proj = findProject(process.cwd());
+  const r = buildContext(proj, o.agent || 'claude', 'stats', true);
+  return X.stats({ slug: proj && proj.slug, sections: r.sections, total: r.text.length, cap: r.cap, truncated: r.text.length > r.cap });
 }
 
 function stateFile(id) { return path.join(STATE, 'session-' + String(id || 'unknown').replace(/[^\w-]/g, '') + '.json'); }
@@ -259,9 +287,18 @@ function remember(input, agent) {
   if (proj) X.recordSession(proj.slug, agent, input);
 }
 
+function warnSecrets(files) {
+  if (process.env.AGENT_VAULT_DELEGATED) return;
+  let msg = '';
+  try { msg = X.secretWarning(files.filter((p) => inside(p, VAULT))); } catch { return; }
+  if (msg) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'PostToolUse', additionalContext: msg } }));
+}
+
 function hookPostTool(input) {
   const cwd = input.cwd || process.cwd();
-  const real = editedPaths(input).map((p) => path.resolve(cwd, p)).filter((p) => !isThrowaway(p));
+  const all = editedPaths(input).map((p) => path.resolve(cwd, p));
+  warnSecrets(all);
+  const real = all.filter((p) => !isThrowaway(p));
   if (!real.length) return;
   const f = stateFile(input.session_id);
   const s = readJson(f, {});
@@ -646,6 +683,7 @@ function main() {
     if (cmd === 'delegate') return delegate(o);
     if (cmd === 'find') { console.log(X.find(o._.slice(1), o)); return; }
     if (cmd === 'last') { const p = findProject(process.cwd()); console.log(X.last(sub, o.project || (p && p.slug))); return; }
+    if (cmd === 'stats') { console.log(stats(o)); return; }
     if (cmd === 'audit') { console.log(o.write ? X.writeAudit() : X.audit()); return; }
     if (cmd === 'run') { const r = runTask(sub); if (!process.stdout.isTTY) return; printResult(r.text, sub); return; }
     if (cmd === 'finish') return finish(o);
@@ -673,7 +711,7 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  console.log('usage: vault.js delegate --to codex|claude --title T --prompt P|--prompt-file F [--kind code|analysis|files] [--level easy|normal|hard|visual] [--model M] [--effort E] [--project DIR] [--verify CMD] [--inplace] [--attach f1,f2] [--async] | result|wait <id> | finish <id> [--discard|--force] | status | register [DIR] | context [DIR] | find <words> [--project slug] [--all] | last [session-id] | audit [--write]');
+  console.log('usage: vault.js delegate --to codex|claude --title T --prompt P|--prompt-file F [--kind code|analysis|files] [--level easy|normal|hard|visual] [--model M] [--effort E] [--project DIR] [--verify CMD] [--inplace] [--attach f1,f2] [--async] | result|wait <id> | finish <id> [--discard|--force] | status | register [DIR] | context [DIR] | find <words> [--project slug] [--all] | last [session-id] | audit [--write] | stats [--project slug]');
 }
 
 main();
