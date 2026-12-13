@@ -3,8 +3,11 @@ name: phone-app-pages
 on:
   workflow_dispatch:
   push:
-    tags:
-      - 'v*'
+    branches:
+      - main
+    paths:
+      - 'phone-app/**'
+      - '.github/workflows/pages.yml'
 
 permissions:
   contents: read
