@@ -13,6 +13,7 @@ const PRECACHE = [
   './lib/github.js',
   './lib/item.js',
   './lib/queue.js',
+  './lib/setup-link.js',
   './lib/tags.js',
   './lib/util.js',
   './ui/capture-view.js',

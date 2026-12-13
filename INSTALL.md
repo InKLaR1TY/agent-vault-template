@@ -24,7 +24,7 @@ Ask the user in chat whether they want the vault kept in sync between computers 
 7. Afterwards sessions pull at start and push in the background at the end; `node ~/.agent-vault/vault.js sync status` shows the state, `sync now` forces it.
 
 ## Optional: phone inbox
-If the user wants to capture notes from an Android phone, sync must be on first. Then run `node install.js --phone` and read its steps to the user. They create the GitHub token and type it into the phone app themselves; never ask for the token in chat. When the session context says `Phone inbox: N pending`, read the playbook `phone-inbox-sort` and sort the items when the user asks.
+If the user wants to capture notes from an Android phone, sync must be on first. Then run `node install.js --phone` and read its steps to the user. They create the GitHub token themselves and then run `node ~/.agent-vault/vault.js phone-link` in their own terminal (it pastes the token hidden and shows a QR code for the phone); never ask for the token in chat and never run `phone-link` with a token yourself. When the session context says `Phone inbox: N pending`, read the playbook `phone-inbox-sort` and sort the items when the user asks.
 
 ## What the installer changes
 - Creates the vault from `vault-template/` (never overwrites existing files, skips the copy when the folder already is a vault) and runs `git init` there.

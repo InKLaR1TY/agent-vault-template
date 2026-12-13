@@ -37,7 +37,7 @@ Capture notes on an Android phone and let your agents sort them on the computer.
 - A small offline-first web app (`phone-app/`, installed from the browser as a PWA) takes text, voice recordings, handwriting, photos, files and things shared from other apps, with tags from your vault.
 - Each note is one commit in your private vault repository, folder `inbox/phone/`. It needs sync (`--sync`) and a fine-grained GitHub token that can only write to that repository.
 - On the computer a session start shows `Phone inbox: N pending`. Ask an agent to "sort the inbox": it files items into projects, `later` and `me/` by their tags (recipe `phone-inbox-sort`), then removes them.
-- `node install.js --phone` prints the setup steps for your vault. Details: [phone-app/README.md](phone-app/README.md).
+- `node install.js --phone` prints the setup steps, then `vault.js phone-link` shows a QR code that fills in the repository and token on the phone for you. Details: [phone-app/README.md](phone-app/README.md).
 - Tag names can have Russian translations in `_system/tags.md` (`- name: meaning | ru: название`); the phone shows them in the language you choose.
 
 ## Layout

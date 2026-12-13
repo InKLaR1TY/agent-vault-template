@@ -24,7 +24,7 @@ const DEFAULT_LEVELS = {
   hard: { model: 'gpt-6.2-astra', effort: 'high' },
   visual: { model: 'gpt-6.1-terra', effort: 'medium' },
 };
-const BOOL_FLAGS = new Set(['async', 'inplace', 'force', 'discard', 'raw', 'exact', 'all', 'write', 'quiet', 'any']);
+const BOOL_FLAGS = new Set(['async', 'inplace', 'force', 'discard', 'raw', 'exact', 'all', 'write', 'quiet', 'any', 'no-token', 'show-link']);
 const REG = require('./registry')(VAULT);
 const S = require('./sync')({ VAULT, BASE, CFG, registry: REG });
 const X = require('./extras')({ VAULT, BASE: __dirname, STATE });
@@ -711,6 +711,10 @@ function main() {
     if (cmd === 'find') { console.log(o.tag ? X.T.byTag(o.tag, o._.slice(1), o) : X.find(o._.slice(1), o)); return; }
     if (cmd === 'later') { console.log(X.T.later(o)); return; }
     if (cmd === 'inbox') { console.log(X.I.command(o)); return; }
+    if (cmd === 'phone-link') {
+      require('./phonelink').run({ vault: VAULT, noToken: !!o['no-token'], showLink: !!o['show-link'], device: typeof o.device === 'string' ? o.device : '' }).catch((e) => { console.error(`Error: ${e.message}`); process.exit(1); });
+      return;
+    }
     if (cmd === 'phone-tags') { console.log(X.T.phoneTags()); return; }
     if (cmd === 'tags') { console.log(X.T.tagsReport()); return; }
     if (cmd === 'last') { const p = findProject(process.cwd()); console.log(X.last(sub, o.project || (p && p.slug))); return; }
@@ -745,7 +749,7 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  console.log('usage: vault.js delegate --to codex|claude --title T --prompt P|--prompt-file F [--kind code|analysis|files] [--level easy|normal|hard|visual] [--model M] [--effort E] [--project DIR] [--verify CMD] [--inplace] [--attach f1,f2] [--tags a,b] [--async] | result|wait <id> | finish <id> [--discard|--force] | status [--tag a,b] | register [DIR] | context [DIR] | find <words> [--tag a,b] [--any] [--project slug] [--all] | later [add --text T --tags a,b [--on DATE] | done <id> | tags | due] [--tag a,b] [words] | tags | inbox [show <id> | done <id>] | phone-tags | last [session-id] | audit [--write] | stats [--project slug]');
+  console.log('usage: vault.js delegate --to codex|claude --title T --prompt P|--prompt-file F [--kind code|analysis|files] [--level easy|normal|hard|visual] [--model M] [--effort E] [--project DIR] [--verify CMD] [--inplace] [--attach f1,f2] [--tags a,b] [--async] | result|wait <id> | finish <id> [--discard|--force] | status [--tag a,b] | register [DIR] | context [DIR] | find <words> [--tag a,b] [--any] [--project slug] [--all] | later [add --text T --tags a,b [--on DATE] | done <id> | tags | due] [--tag a,b] [words] | tags | inbox [show <id> | done <id>] | phone-tags | phone-link [--no-token] [--show-link] [--device NAME] | last [session-id] | audit [--write] | stats [--project slug]');
 }
 
 main();

@@ -8,9 +8,15 @@ There is no server, no build step and no dependencies: static files served by Gi
 
 ## Install on Android
 
-1. Open `https://<owner>.github.io/<repo>/` (the Pages address of this repository) in Chrome.
-2. Menu, then "Install app" or "Add to Home screen".
-3. Open the app. On first run it opens Settings.
+Fastest way, no typing on the phone:
+1. Create the access token (next section).
+2. On the computer, in your own terminal, run `node ~/.agent-vault/vault.js phone-link`. It finds the vault repository itself, asks for the token (input hidden) and shows a QR code.
+3. Scan the code with the phone camera and open the link in Chrome. The app fills in the repository and token, checks the connection and shows the result in Settings.
+4. Chrome menu, then "Install app" or "Add to Home screen".
+
+The QR code contains the token: scan it from the screen, do not send the link anywhere, and clear the terminal afterwards. The token sits after the `#` in the link, so it is never sent to any server, and the app removes it from the address bar at once. Options: `--no-token` (repository only, type the token on the phone), `--show-link` (print the link as text), `--device "Name"`.
+
+By hand: open `https://<owner>.github.io/<repo>/` in Chrome, install the app and fill in Settings yourself.
 
 ## Create an access token
 
@@ -18,7 +24,7 @@ There is no server, no build step and no dependencies: static files served by Gi
 2. Repository access: only the vault repository.
 3. Permissions: Contents, Read and write. Nothing else.
 4. Set an expiry date.
-5. Paste the token into the app Settings together with `owner/name` of the repository, press Save settings, then Check connection.
+5. Give the token to the app with the QR code above, or paste it into Settings together with `owner/name` of the repository, press Save settings, then Check connection.
 
 Security: the token can write to any file in that repository. It is stored only in the browser storage of the phone and is sent only to api.github.com. The app never shows it again after saving. If the phone is lost, revoke the token on GitHub. "Forget token" removes it from the phone.
 

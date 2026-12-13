@@ -9,6 +9,7 @@ export function createSettingsView(ctx) {
   const el = h('section', { class: 'screen', 'aria-labelledby': 's-title' });
   let heading;
   let out;
+  const api = { el, check: () => {}, focus: () => heading.focus() };
 
   function field(label, input, hint) {
     const id = input.id;
@@ -74,6 +75,8 @@ export function createSettingsView(ctx) {
       say(t(key), key === 'check.ok' ? 'ok' : 'error');
     }
 
+    api.check = check;
+
     async function refreshTags() {
       const next = state.settings;
       if (!ctx.isConfigured()) {
@@ -122,5 +125,6 @@ export function createSettingsView(ctx) {
   }
 
   render();
-  return { el, render, focus: () => heading.focus() };
+  api.render = render;
+  return api;
 }

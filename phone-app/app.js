@@ -7,6 +7,7 @@ import { loadTags, TAGS_CACHE_KEY } from './lib/tags.js';
 import { SETTINGS_KEY, DRAFT_KEY, RECENT_KEY, SHARED_KEY, normalizeSettings, isConfigured, effectiveBase, isLocalHost } from './ui/config.js';
 import { emptyDraft, serializeDraft, deserializeDraft, mergeDrafts, hasContent } from './ui/draft.js';
 import { sharedToDraft, paramsToShared } from './ui/share.js';
+import { parseSetupHash, applySetup } from './lib/setup-link.js';
 import { createCaptureView } from './ui/capture-view.js';
 import { createQueueView } from './ui/queue-view.js';
 import { createSettingsView } from './ui/settings-view.js';
@@ -204,6 +205,12 @@ async function boot() {
     state.settings.apiBase = apiParam;
     await store.put(SETTINGS_KEY, state.settings);
   }
+  const setupLink = parseSetupHash(location.hash);
+  if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  if (setupLink) {
+    state.settings = normalizeSettings(applySetup(state.settings, setupLink), navigator.language);
+    await store.put(SETTINGS_KEY, state.settings);
+  }
   setLang(state.settings.uiLang);
   applyTheme();
   state.recent = (await store.get(RECENT_KEY)) || [];
@@ -242,7 +249,8 @@ async function boot() {
   if (!persistent) showFatal(t('fatal.noStorage'));
   renderAll();
   await applyShared();
-  show(isConfigured(state.settings) ? 'capture' : 'settings');
+  show(isConfigured(state.settings) && !setupLink ? 'capture' : 'settings');
+  if (setupLink) views.settings.check();
   await queue.init();
   await updateBadge();
   if (isConfigured(state.settings)) {

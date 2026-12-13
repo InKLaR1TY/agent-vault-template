@@ -11,7 +11,7 @@ const ROOT = __dirname;
 const HOME = os.homedir();
 const START = '<!-- agent-vault:start -->';
 const END = '<!-- agent-vault:end -->';
-const ENGINE_FILES = ['vault.js', 'extras.js', 'registry.js', 'sync.js', 'tags.js', 'inbox.js'];
+const ENGINE_FILES = ['vault.js', 'extras.js', 'registry.js', 'sync.js', 'tags.js', 'inbox.js', 'phonelink.js', 'qr.js'];
 const USAGE = `Usage: node install.js --vault <dir> [--engine <dir>] [--agents claude,codex] [--dry-run] [--no-hooks] [--no-instructions] [--force-instructions]
        sync via a private GitHub repo: add --sync [--sync-repo <name>] on the first computer, or --sync-join <owner/name> on another one; consent flags for unattended runs: --yes-install-gh --yes-login (use them only after the user agreed)
        node install.js --status [--engine <dir>]
@@ -26,8 +26,8 @@ function parse(argv) {
     const a = argv[i];
     if (!a.startsWith('--')) throw new Error(`Unexpected argument: ${a}`);
     const k = a.slice(2);
-    if (['dry-run', 'no-hooks', 'no-instructions', 'force-instructions', 'status', 'check-update', 'help', 'sync', 'yes-install-gh', 'yes-login', 'phone'].includes(k)) o[k] = true;
-    else if (['vault', 'engine', 'agents', 'sync-repo', 'sync-url', 'sync-join'].includes(k)) {
+    if (['dry-run', 'no-hooks', 'no-instructions', 'force-instructions', 'status', 'check-update', 'help', 'sync', 'yes-install-gh', 'yes-login', 'phone', 'no-token', 'show-link'].includes(k)) o[k] = true;
+    else if (['vault', 'engine', 'agents', 'sync-repo', 'sync-url', 'sync-join', 'device'].includes(k)) {
       if (i + 1 >= argv.length) throw new Error(`--${k} needs a value`);
       o[k] = argv[++i];
     } else throw new Error(`Unknown option: ${a}`);
@@ -110,7 +110,7 @@ function main() {
     return checkUpdate(parseSemver(have) ? have : version, vaultPath);
   }
 
-  if (o.phone) return phoneSetup(engine);
+  if (o.phone) return phoneSetup(engine, o);
 
   if (!o.vault) throw new Error(`--vault is required.\n${USAGE}`);
   const vault = path.resolve(o.vault);
@@ -146,30 +146,29 @@ function main() {
   say(`Done. Restart Claude Code and Codex so they pick up the hooks. Codex asks you to trust the new hooks once.`);
 }
 
-function phoneSetup(engine) {
+async function phoneSetup(engine, o) {
   const raw = readText(path.join(engine, 'config.json'));
   let cfg = {};
   try { cfg = raw ? JSON.parse(raw) : {}; } catch { cfg = {}; }
-  let repo = '<owner>/<vault-repo>';
-  if (cfg.vault) {
-    const r = spawnSync('git', ['-C', cfg.vault, 'remote', 'get-url', 'origin'], { encoding: 'utf8' });
-    const m = /github\.com[:/]+([^/\s]+)\/([^/\s]+?)(?:\.git)?\s*$/i.exec(r.stdout || '');
-    if (m) repo = `${m[1]}/${m[2]}`;
-  }
-  const t = /repos\/([^/]+)\/([^/]+)\//.exec(RELEASE_URL);
-  const app = t ? `https://${t[1].toLowerCase()}.github.io/${t[2]}/` : 'the phone app address from the template README';
+  const phonelink = require('./engine/phonelink.js');
+  const app = process.env.AGENT_VAULT_PHONE_APP || phonelink.DEFAULT_APP;
+  const repo = cfg.vault ? phonelink.repoOf(cfg.vault) : '';
   const lines = [
     'Phone inbox setup',
-    `1. On the Android phone open Chrome, go to ${app} and choose Install app (or Add to Home screen).`,
-    '2. Create a token for the app on GitHub: https://github.com/settings/personal-access-tokens/new',
-    `   Repository access: only select repositories, ${repo}. Permissions: Contents, Read and write. Set an expiry date.`,
-    '   Copy the token and paste it only into the app settings. Do not put it in chat, notes or files.',
-    `3. In the app open Settings: repository ${repo}, branch (usually main), the token, a device name. Press Check connection.`,
-    '4. Write a note and Save. It lands in inbox/phone/ of the vault repository; on the computer it appears at the next session start.',
-    '   Then tell an agent: sort the inbox (or run: node vault.js inbox).',
+    `The app lives at ${app}`,
+    'Token (GitHub makes you create it yourself): https://github.com/settings/personal-access-tokens/new',
+    `   Repository access: only select repositories, ${repo || '<owner>/<vault-repo>'}. Permissions: Contents, Read and write. Set an expiry date.`,
+    'Then run this command in your own terminal: node vault.js phone-link',
+    '   It asks for the token (hidden), then shows a QR code. Scan it with the phone camera: the app opens with the repository and token already filled in.',
+    '   After that use the Chrome menu, Install app. The token is never written to a file or sent to the app server.',
+    'Notes appear in inbox/phone/ of the vault repository; on the computer at the next session start. Tell an agent: sort the inbox.',
   ];
   if (!(cfg.sync && cfg.sync.enabled)) lines.push('Warning: sync is off on this computer, so phone notes cannot reach it. Run: node install.js --vault <folder> --sync');
   console.log(lines.join('\n'));
+  if (repo && (o['no-token'] || (process.stdin.isTTY && process.stdout.isTTY))) {
+    console.log('');
+    await phonelink.run({ vault: cfg.vault, noToken: !!o['no-token'], showLink: !!o['show-link'], device: o.device || '' });
+  }
 }
 
 function findGh() {
