@@ -137,15 +137,19 @@ test('inbox never prints a line that looks like a secret', () => {
 const OLD_TAGS = '# Tags\n\n## Areas\n- vault: the vault itself\n- school: university coursework\n\n## Kinds\n- idea: something to do\n';
 const NEW_TAGS = '# Tags\n\n## Areas\n- vault: the vault itself | ru: хранилище\n- school: university coursework | ru: учёба\n\n## Kinds\n- idea: something to do\n\n## Projects\n- demo: demo project | ru: демо\n';
 
+const BASE_REF = 'v0.3.1';
+const HAS_BASE = spawnSync('git', ['rev-parse', '--verify', `${BASE_REF}^{commit}`], { cwd: ROOT, encoding: 'utf8' }).status === 0;
+const NEEDS_BASE = { skip: HAS_BASE ? false : `tag ${BASE_REF} is not in this checkout` };
+
 function tagsFile(s, text) { fs.writeFileSync(path.join(s.vault, '_system', 'tags.md'), text); }
 
-test('tags without translations behave exactly as before', () => {
+test('tags without translations behave exactly as before', NEEDS_BASE, () => {
   const s = sandbox();
   try {
     const old = path.join(s.root, 'old-engine');
     fs.mkdirSync(old);
     for (const f of fs.readdirSync(ENGINE_SRC).filter((n) => n.endsWith('.js') && n !== 'inbox.js')) {
-      const r = spawnSync('git', ['show', `HEAD:engine/${f}`], { cwd: ROOT, encoding: 'utf8' });
+      const r = spawnSync('git', ['show', `${BASE_REF}:engine/${f}`], { cwd: ROOT, encoding: 'utf8' });
       if (r.status === 0) fs.writeFileSync(path.join(old, f), r.stdout);
     }
     fs.writeFileSync(path.join(old, 'config.json'), JSON.stringify({ vault: s.vault }));
@@ -223,7 +227,7 @@ test('session end refreshes phone-tags before the snapshot commit', () => {
   }
 });
 
-test('session start adds the inbox line only when items are pending', () => {
+test('session start adds the inbox line only when items are pending', NEEDS_BASE, () => {
   const s = sandbox();
   try {
     const payload = JSON.stringify({ cwd: s.root, session_id: 'h1' });
@@ -231,7 +235,7 @@ test('session start adds the inbox line only when items are pending', () => {
     const old = path.join(s.root, 'old-engine');
     fs.mkdirSync(old);
     for (const f of fs.readdirSync(ENGINE_SRC).filter((n) => n.endsWith('.js') && n !== 'inbox.js')) {
-      const r = spawnSync('git', ['show', `HEAD:engine/${f}`], { cwd: ROOT, encoding: 'utf8' });
+      const r = spawnSync('git', ['show', `${BASE_REF}:engine/${f}`], { cwd: ROOT, encoding: 'utf8' });
       if (r.status === 0) fs.writeFileSync(path.join(old, f), r.stdout);
     }
     fs.writeFileSync(path.join(old, 'config.json'), JSON.stringify({ vault: s.vault }));
