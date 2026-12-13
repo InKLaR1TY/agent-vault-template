@@ -32,6 +32,14 @@ Keep one vault on several computers through a private GitHub repository.
 - If the repository turns out to be public, sync switches itself off.
 - Commands: `node ~/.agent-vault/vault.js sync status|now|pull|push|off`.
 
+## Phone inbox
+Capture notes on an Android phone and let your agents sort them on the computer.
+- A small offline-first web app (`phone-app/`, installed from the browser as a PWA) takes text, voice recordings, handwriting, photos, files and things shared from other apps, with tags from your vault.
+- Each note is one commit in your private vault repository, folder `inbox/phone/`. It needs sync (`--sync`) and a fine-grained GitHub token that can only write to that repository.
+- On the computer a session start shows `Phone inbox: N pending`. Ask an agent to "sort the inbox": it files items into projects, `later` and `me/` by their tags (recipe `phone-inbox-sort`), then removes them.
+- `node install.js --phone` prints the setup steps for your vault. Details: [phone-app/README.md](phone-app/README.md).
+- Tag names can have Russian translations in `_system/tags.md` (`- name: meaning | ru: название`); the phone shows them in the language you choose.
+
 ## Layout
 - `vault-template/` empty vault skeleton and its README
 - `engine/` the scripts installed to `~/.agent-vault`
@@ -39,5 +47,6 @@ Keep one vault on several computers through a private GitHub repository.
 - `README.ru.md`, `vault-template/README.ru.md` Russian versions of the readmes
 - `install.js` installer and updater
 - `scripts/leakcheck.js`, `.githooks/pre-push` leak check and push guard
+- `phone-app/` the phone capture app and its tests
 - `tests/` installer and engine tests (`npm test`)
 - `scripts/export.js` builds `dist/agent-vault-template-v<version>.zip` after a leak check

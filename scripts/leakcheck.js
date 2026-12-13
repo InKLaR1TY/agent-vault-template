@@ -5,7 +5,7 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.resolve(__dirname, '..');
-const TEXT_EXT = new Set(['.js', '.json', '.md', '.template', '.txt', '.yml', '.yaml', '.gitignore', '.gitkeep', '']);
+const TEXT_EXT = new Set(['.js', '.json', '.md', '.template', '.txt', '.yml', '.yaml', '.html', '.css', '.webmanifest', '.svg', '.gitignore', '.gitkeep', '']);
 const ZERO = /^0+$/;
 
 const GENERIC = [

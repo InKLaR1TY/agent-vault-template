@@ -309,8 +309,13 @@ function hookPostTool(input) {
   write(f, JSON.stringify(s));
 }
 
+function refreshPhoneTags() {
+  try { return X.T.phoneTags(); } catch { return ''; }
+}
+
 function hookStop(input) {
   if (process.env.AGENT_VAULT_DELEGATED) return;
+  refreshPhoneTags();
   snapshot();
   try { S.pushInBackground(__filename); } catch { /* sync must never break the hook */ }
   const f = stateFile(input.session_id);
@@ -670,8 +675,8 @@ function syncCommand(sub, o) {
   const say = (m) => { if (!o.quiet) console.log(m); };
   if (sub === 'status') { console.log(S.status()); return; }
   if (sub === 'pull') { snapshot(); const w = S.pull(); if (w) { console.error(w); process.exitCode = 1; } else say('Pull done.'); return; }
-  if (sub === 'push') { snapshot(); const w = S.push(); if (w && w !== 'busy') { console.error(w); process.exitCode = 1; } else say('Push done.'); return; }
-  if (sub === 'now') { snapshot(); const w = S.pull() || S.push(); if (w && w !== 'busy') { console.error(w); process.exitCode = 1; } else say('Synced.'); return; }
+  if (sub === 'push') { refreshPhoneTags(); snapshot(); const w = S.push(); if (w && w !== 'busy') { console.error(w); process.exitCode = 1; } else say('Push done.'); return; }
+  if (sub === 'now') { refreshPhoneTags(); snapshot(); const w = S.pull() || S.push(); if (w && w !== 'busy') { console.error(w); process.exitCode = 1; } else say('Synced.'); return; }
   if (sub === 'init') { snapshot(); S.init({ repo: o.repo, url: o.url, remote: o.remote }, say); return; }
   if (sub === 'enable') { S.enable(say); return; }
   if (sub === 'off') { S.disable(); say('Sync disabled.'); return; }
@@ -705,6 +710,8 @@ function main() {
     if (cmd === 'delegate') return delegate(o);
     if (cmd === 'find') { console.log(o.tag ? X.T.byTag(o.tag, o._.slice(1), o) : X.find(o._.slice(1), o)); return; }
     if (cmd === 'later') { console.log(X.T.later(o)); return; }
+    if (cmd === 'inbox') { console.log(X.I.command(o)); return; }
+    if (cmd === 'phone-tags') { console.log(X.T.phoneTags()); return; }
     if (cmd === 'tags') { console.log(X.T.tagsReport()); return; }
     if (cmd === 'last') { const p = findProject(process.cwd()); console.log(X.last(sub, o.project || (p && p.slug))); return; }
     if (cmd === 'stats') { console.log(stats(o)); return; }
@@ -738,7 +745,7 @@ function main() {
     process.exitCode = 1;
     return;
   }
-  console.log('usage: vault.js delegate --to codex|claude --title T --prompt P|--prompt-file F [--kind code|analysis|files] [--level easy|normal|hard|visual] [--model M] [--effort E] [--project DIR] [--verify CMD] [--inplace] [--attach f1,f2] [--tags a,b] [--async] | result|wait <id> | finish <id> [--discard|--force] | status [--tag a,b] | register [DIR] | context [DIR] | find <words> [--tag a,b] [--any] [--project slug] [--all] | later [add --text T --tags a,b [--on DATE] | done <id> | tags | due] [--tag a,b] [words] | tags | last [session-id] | audit [--write] | stats [--project slug]');
+  console.log('usage: vault.js delegate --to codex|claude --title T --prompt P|--prompt-file F [--kind code|analysis|files] [--level easy|normal|hard|visual] [--model M] [--effort E] [--project DIR] [--verify CMD] [--inplace] [--attach f1,f2] [--tags a,b] [--async] | result|wait <id> | finish <id> [--discard|--force] | status [--tag a,b] | register [DIR] | context [DIR] | find <words> [--tag a,b] [--any] [--project slug] [--all] | later [add --text T --tags a,b [--on DATE] | done <id> | tags | due] [--tag a,b] [words] | tags | inbox [show <id> | done <id>] | phone-tags | last [session-id] | audit [--write] | stats [--project slug]');
 }
 
 main();

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inbox notes</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icons/icon-192.png">
+<link rel="stylesheet" href="./styles.css">
+<script>
+function showFatal(m) {
+  var f = document.getElementById('fatal');
+  if (f) { f.hidden = false; f.textContent = m; }
+}
+window.addEventListener('error', function (e) { showFatal('Error / Ошибка: ' + (e.message || 'failed')); });
+window.addEventListener('unhandledrejection', function (e) { showFatal('Error / Ошибка: ' + (e.reason && e.reason.message ? e.reason.message : 'failed')); });
+</script>
+</head>
+<body>
+<div id="fatal" role="alert" hidden></div>
+<div id="app"></div>
+<noscript>JavaScript is required. / Нужен JavaScript.</noscript>
+<script type="module" src="./app.js" onerror="showFatal('Failed to load the app / Не удалось загрузить приложение')"></script>
+</body>
+</html>

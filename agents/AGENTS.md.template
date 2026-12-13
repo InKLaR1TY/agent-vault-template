@@ -35,6 +35,8 @@ Here and below `V` = `node "{{ENGINE}}/vault.js"`.
 - Tags (vocabulary `_system/tags.md`; project slugs are tags too): every card, decisions, playbook and reference file has a `Tags: #a #b` line (2-4 tags) right after its title line; give it to every new file. Reuse existing tags; a new one goes into `_system/tags.md` first (`- name: meaning`).
 - Finding: `V find --tag a,b [words] [--any] [--project slug]` lists tagged files and tagged section ranges (`path:from-to`); read only those ranges. `V tags` shows the vocabulary with counts.
 - Tasks between agents carry tags too: `V delegate ... --tags a,b` (default: the tags of the project card); `V status --tag a` lists tasks by tag.
+- Phone inbox: items captured on the user's phone land in `inbox/phone/`; session start says how many are pending. `V inbox` lists them, `V inbox show <id>` reads one, `V inbox done <id>` removes it after you saved the content elsewhere. Sort them by the playbook `phone-inbox-sort` when asked.
+- `V phone-tags` refreshes `_system/phone-tags.json` (tags with Russian names for the phone app); it runs on its own at session end and in `V sync push`. A new tag line in `_system/tags.md` may carry a Russian name: `- name: meaning | ru: название`.
 
 ## Delegating to the other agent
 `V delegate --to codex --kind <code|analysis|files> --level <easy|normal|hard|visual> --title "short" --prompt-file brief.md [--verify "test command"] [--project DIR] [--attach img1,img2] [--async]`

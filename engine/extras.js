@@ -49,6 +49,7 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
   const filled = (f) => read(f).split(/\r?\n/).filter((l) => l.trim());
   const V = `node "${path.join(BASE, 'vault.js').replace(/\\/g, '/')}"`;
   const registry = () => require('./registry')(VAULT).read();
+  const I = require('./inbox')({ VAULT, V, hasSecret });
   const stamp = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ');
 
   function walk(dir, skip) {
@@ -78,6 +79,7 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
     if (fs.existsSync(path.join(VAULT, 'shared', 'services.md'))) out.push('Hosting, domains, repos, accounts, expiry dates: shared/services.md');
     out.push(`Search the vault instead of opening files one by one: ${V} find <words>  |  by tag: ${V} find --tag <a,b>  |  tag list: ${V} tags`);
     out.push(...T.laterBlock(slug));
+    out.push(...I.block());
     return out;
   }
 
@@ -347,5 +349,5 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
     return lines.join('\n');
   }
 
-  return { T, secretWarning, stats, toolsBlock, projectBlock, recordSession, find, last, audit, writeAudit: () => { const t = audit(); write(path.join(VAULT, '_system', 'audit.md'), t); return t; } };
+  return { T, I, secretWarning, stats, toolsBlock, projectBlock, recordSession, find, last, audit, writeAudit: () => { const t = audit(); write(path.join(VAULT, '_system', 'audit.md'), t); return t; } };
 };

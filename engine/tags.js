@@ -56,14 +56,35 @@ module.exports = function tags({ VAULT, BASE, hasSecret }) {
 
   const slugOf = (f) => { const m = rel(f).match(/^projects\/([^/]+)\//); return m ? m[1] : null; };
 
+  const RU_RE = /\s*\|\s*ru\s*:\s*(.*)$/i;
+
+  function vocabEntries() {
+    const out = [];
+    let group = '';
+    for (const l of read(VOCAB).split(/\r?\n/)) {
+      const h = l.match(/^#{2,}\s+(.*?)\s*$/);
+      if (h) { group = h[1]; continue; }
+      const m = l.match(/^-\s*#?([a-z][a-z0-9-]*)\s*:\s*(.*)$/);
+      if (!m) continue;
+      const ru = (m[2].match(RU_RE) || [])[1];
+      out.push({ name: m[1], meaning: m[2].replace(RU_RE, '').trim(), ru: ru ? ru.trim() : '', group });
+    }
+    return out;
+  }
+
   function vocabulary() {
     const v = new Map();
-    for (const l of read(VOCAB).split(/\r?\n/)) {
-      const m = l.match(/^-\s*#?([a-z][a-z0-9-]*)\s*:\s*(.*)$/);
-      if (m) v.set(m[1], m[2].trim());
-    }
+    for (const e of vocabEntries()) v.set(e.name, e.meaning);
     return v;
   }
+
+  function translations() {
+    const t = new Map();
+    for (const e of vocabEntries()) if (e.ru) t.set(e.name, e.ru);
+    return t;
+  }
+
+  const isProjectGroup = (g) => /^projects$/i.test(g);
 
   const known = () => { const v = vocabulary(); for (const s of Object.keys(registry())) v.set(s, v.get(s) || 'project'); return v; };
 
@@ -223,19 +244,24 @@ module.exports = function tags({ VAULT, BASE, hasSecret }) {
     return out.join('\n');
   }
 
-  function tagsReport() {
-    const k = known();
+  function usage() {
     const file = {};
     const line = {};
     const where = {};
     const bump = (m, t) => { m[t] = (m[t] || 0) + 1; };
-    for (const f of walk(VAULT, ['assets', 'node_modules', 'backfill'])) {
+    for (const f of walk(VAULT, ['assets', 'node_modules', 'backfill', 'inbox'])) {
       if (rel(f) === '_system/tags.md' || rel(f) === '_system/audit.md') continue;
       fileTags(f).forEach((t) => { bump(file, t); where[t] = where[t] || rel(f); });
       read(f).split(/\r?\n/).forEach((l) => { if (!/^Tags:/.test(l)) tagsIn(' ' + l).forEach((t) => { bump(line, t); where[t] = where[t] || rel(f); }); });
     }
     const later = {};
     parseLater().forEach((e) => e.tags.forEach((t) => bump(later, t)));
+    return { file, line, later, where };
+  }
+
+  function tagsReport() {
+    const k = known();
+    const { file, line, later, where } = usage();
     const projectSlugs = new Set(Object.keys(registry()));
     const rows = [...k.entries()].filter(([t]) => !projectSlugs.has(t) || file[t] || line[t]).map(([t, m]) => `#${t}  files ${file[t] || 0}  lines ${line[t] || 0}  later ${later[t] || 0}  ${m}`);
     const unknown = Object.keys({ ...file, ...line }).filter((t) => !k.has(t)).map((t) => `#${t} (first seen in ${where[t]})`);
@@ -246,7 +272,7 @@ module.exports = function tags({ VAULT, BASE, hasSecret }) {
     const k = known();
     const noTags = (r) => r.startsWith('playbooks/') || /^projects\/[^/]+\/(reference\/.+|card|decisions)\.md$/.test(r) || r === 'shared/services.md';
     const seen = {};
-    for (const f of walk(VAULT, ['assets', 'node_modules', 'backfill', 'my-notes'])) {
+    for (const f of walk(VAULT, ['assets', 'node_modules', 'backfill', 'my-notes', 'inbox'])) {
       const r = rel(f);
       if (r === '_system/tags.md' || r === '_system/audit.md') continue;
       if (r.includes('/tasks/')) {
@@ -258,6 +284,8 @@ module.exports = function tags({ VAULT, BASE, hasSecret }) {
       read(f).split(/\r?\n/).forEach((l, i) => tagsIn(' ' + l.replace(/^Tags:/, ' ')).forEach((t) => { if (!k.has(t) && !seen[t]) seen[t] = `${r}:${i + 1}`; }));
     }
     for (const [t, where] of Object.entries(seen)) add('Tags', `#${t} is not in _system/tags.md (first seen ${where})`);
+    const ru = translations();
+    if (ru.size) for (const e of vocabEntries()) if (!ru.has(e.name) && !isProjectGroup(e.group)) add('Tags', `#${e.name} has no "| ru:" name in _system/tags.md`);
     const entries = parseLater();
     if (entries.length > LATER_MAX) add('Tags', `me/later.md has ${entries.length} items (limit ${LATER_MAX}): ask the user which are still wanted`);
     for (const e of entries) {
@@ -268,7 +296,25 @@ module.exports = function tags({ VAULT, BASE, hasSecret }) {
     }
   }
 
+  function phoneTags() {
+    const entries = vocabEntries();
+    if (!entries.length && !Object.keys(registry()).length) return 'nothing to write';
+    const u = usage();
+    const tags = entries.filter((e) => !isProjectGroup(e.group)).map((e) => ({ name: e.name, ru: e.ru || null, meaning: e.meaning, meaning_ru: null, group: e.group, uses: (u.file[e.name] || 0) + (u.line[e.name] || 0) }));
+    const ruOf = new Map(entries.filter((e) => isProjectGroup(e.group)).map((e) => [e.name, e.ru || null]));
+    const slugs = [...new Set([...Object.keys(registry()), ...ruOf.keys()])];
+    const projects = slugs.map((slug) => ({ slug, ru: ruOf.get(slug) || null }));
+    const file = path.join(VAULT, '_system', 'phone-tags.json');
+    let prev = null;
+    try { prev = JSON.parse(read(file)); } catch { /* none yet */ }
+    const same = prev && JSON.stringify({ tags: prev.tags, projects: prev.projects }) === JSON.stringify({ tags, projects });
+    if (same) return 'phone-tags.json is up to date';
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ updated: new Date().toISOString(), tags, projects }, null, 2) + '\n', 'utf8');
+    return `phone-tags.json written (${tags.length} tags, ${projects.length} projects)`;
+  }
+
   const projectTags = (slug) => fileTags(path.join(VAULT, 'projects', slug, 'card.md'));
 
-  return { laterBlock, later, byTag, tagsReport, auditTags, fileTags, tagsIn, norm: normTags, projectTags };
+  return { laterBlock, later, byTag, tagsReport, auditTags, fileTags, tagsIn, norm: normTags, projectTags, vocabulary, translations, phoneTags };
 };
