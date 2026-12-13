@@ -69,7 +69,11 @@ async function run(opts) {
     if (!token && interactive) {
       out(`Create the token first: ${TOKEN_PAGE}`);
       out(`Repository access: only ${repo}. Permissions: Contents, Read and write. Set an expiry date.`);
-      token = (await readHidden('Paste the token here (input is hidden), or press Enter to skip: ', stdin, stdout)).trim();
+      for (let attempt = 0; attempt < 2 && !token; attempt++) {
+        const prompt = attempt ? 'Nothing was received. Paste the token again (right-click pastes in most terminals), or press Enter to skip: ' : 'Paste the token here (input is hidden; right-click pastes in most terminals), or press Enter to skip: ';
+        token = (await readHidden(prompt, stdin, stdout)).trim();
+        if (token) out(`Received ${token.length} characters.`);
+      }
     }
     if (token && !TOKEN_RE.test(token)) throw new Error('That does not look like a GitHub token.');
     if (token && !interactive) throw new Error('A link with a token must be made in a terminal you are looking at yourself, not by an agent. Run this command in your own terminal.');
