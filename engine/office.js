@@ -243,6 +243,7 @@ module.exports = function office({ VAULT, BASE, V, hasSecret }) {
   }
 
   function cmdCheck() {
+    if (!installed()) return 'The office add-on is not installed in this vault.';
     const { out, notes } = problems();
     const lines = out.length ? [`Office check: ${out.length} problem(s)`, ...out.map((x) => '- ' + x)] : ['Office check: ok'];
     if (notes.length) lines.push('', 'Notes:', ...notes.map((x) => '- ' + x));
