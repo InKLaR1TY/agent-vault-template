@@ -11,9 +11,13 @@ const ROOT = __dirname;
 const HOME = os.homedir();
 const START = '<!-- agent-vault:start -->';
 const END = '<!-- agent-vault:end -->';
-const ENGINE_FILES = ['vault.js', 'extras.js', 'registry.js', 'sync.js', 'tags.js', 'inbox.js', 'phonelink.js', 'qr.js'];
+const ENGINE_FILES = ['vault.js', 'extras.js', 'registry.js', 'sync.js', 'tags.js', 'inbox.js', 'phonelink.js', 'qr.js', 'office.js'];
+const OFFICE_PACKS = ['core', 'product', 'marketing', 'knowledge'];
+const OFFICE_MANDATORY = ['core', 'knowledge'];
+const OFFICE_LINE = '- Large work (crosses layers, needs the other vendor or an independent review): read `office/director.md` and route it with `V office ...`; small work stays with you.';
 const USAGE = `Usage: node install.js --vault <dir> [--engine <dir>] [--agents claude,codex] [--dry-run] [--no-hooks] [--no-instructions] [--force-instructions]
        sync via a private GitHub repo: add --sync [--sync-repo <name>] on the first computer, or --sync-join <owner/name> on another one; consent flags for unattended runs: --yes-install-gh --yes-login (use them only after the user agreed)
+       office add-on (optional, ask the user first): add --office [--office-packs core,product,marketing,knowledge] or --no-office; the core and knowledge packs always come with the office
        node install.js --status [--engine <dir>]
        node install.js --check-update [--engine <dir>]
 Defaults: engine ${path.join(HOME, '.agent-vault')}, agents claude,codex. Existing vault data is never overwritten.
@@ -26,8 +30,8 @@ function parse(argv) {
     const a = argv[i];
     if (!a.startsWith('--')) throw new Error(`Unexpected argument: ${a}`);
     const k = a.slice(2);
-    if (['dry-run', 'no-hooks', 'no-instructions', 'force-instructions', 'status', 'check-update', 'help', 'sync', 'yes-install-gh', 'yes-login', 'phone', 'no-token', 'show-link'].includes(k)) o[k] = true;
-    else if (['vault', 'engine', 'agents', 'sync-repo', 'sync-url', 'sync-join', 'device'].includes(k)) {
+    if (['dry-run', 'no-hooks', 'no-instructions', 'force-instructions', 'status', 'check-update', 'help', 'sync', 'yes-install-gh', 'yes-login', 'phone', 'no-token', 'show-link', 'office', 'no-office'].includes(k)) o[k] = true;
+    else if (['vault', 'engine', 'agents', 'sync-repo', 'sync-url', 'sync-join', 'device', 'office-packs'].includes(k)) {
       if (i + 1 >= argv.length) throw new Error(`--${k} needs a value`);
       o[k] = argv[++i];
     } else throw new Error(`Unknown option: ${a}`);
@@ -130,7 +134,9 @@ function main() {
   if (o['sync-join'] && (o.sync || o['sync-url'])) throw new Error('Use only one of --sync, --sync-url and --sync-join.');
   if (o['sync-join']) joinVault(o, vault, say, dry);
   else if (wantSync && !o['sync-url']) ensureGh(o, say, dry);
+  const office = officeChoice(o, vault, say, dry);
   installVault(vault, say, dry);
+  if (office.install) installOffice(vault, office.packs, version, say, dry);
   installEngine(engine, vault, version, say, put, backup, dry);
   const cmdBase = `node "${fwd(path.join(engine, 'vault.js'))}"`;
   if (!o['no-hooks']) {
@@ -138,8 +144,8 @@ function main() {
     if (agents.includes('codex')) codexHooks(cmdBase, engine, say, put, backup);
   }
   if (!o['no-instructions']) {
-    if (agents.includes('claude')) instructions(path.join(HOME, '.claude', 'CLAUDE.md'), 'CLAUDE.md.template', vault, engine, o['force-instructions'], say, put, backup);
-    if (agents.includes('codex')) instructions(path.join(HOME, '.codex', 'AGENTS.md'), 'AGENTS.md.template', vault, engine, o['force-instructions'], say, put, backup);
+    if (agents.includes('claude')) instructions(path.join(HOME, '.claude', 'CLAUDE.md'), 'CLAUDE.md.template', vault, engine, o['force-instructions'], say, put, backup, office.on);
+    if (agents.includes('codex')) instructions(path.join(HOME, '.codex', 'AGENTS.md'), 'AGENTS.md.template', vault, engine, o['force-instructions'], say, put, backup, office.on);
   }
   if (!dry) verify(engine, vault);
   if (wantSync) setupSync(o, vault, engine, say, dry);
@@ -294,6 +300,90 @@ function installVault(vault, say, dry) {
   }
 }
 
+function askPacks(say) {
+  const packs = [...OFFICE_MANDATORY];
+  const extra = [['product', 'Interface Design and Infrastructure'], ['marketing', 'Marketing, Creative and Advertising']];
+  for (const [p, what] of extra) if (askSync(`Add the ${p} pack (${what})?`)) packs.push(p);
+  say(`Office packs: ${packs.join(', ')}`);
+  return packs;
+}
+
+function officeChoice(o, vault, say, dry) {
+  if (o.office && o['no-office']) throw new Error('Use only one of --office and --no-office.');
+  const exists = fs.existsSync(path.join(vault, 'office', 'director.md'));
+  const asked = !!(o.office || o['office-packs']);
+  let install = false;
+  let packs = null;
+  if (o['no-office']) say(exists ? 'Office add-on: --no-office given, the existing office/ folder is left as it is.' : 'Office add-on: not installed (--no-office).');
+  else if (asked) install = true;
+  else if (!exists) {
+    if (process.stdin.isTTY && process.stdout.isTTY) {
+      if (askSync('Install the optional office add-on (director, departments, task board; workers run on your Claude Code and Codex subscriptions)?')) { install = true; packs = askPacks(say); }
+    } else say('Office add-on: not installed. It is optional: ask the user, then rerun with --office [--office-packs core,product,marketing,knowledge].');
+  }
+  if (install && !packs) {
+    packs = o['office-packs'] ? String(o['office-packs']).split(',').map((s) => s.trim()).filter(Boolean) : [...OFFICE_MANDATORY];
+    for (const p of packs) if (!OFFICE_PACKS.includes(p)) throw new Error(`Unknown office pack: ${p} (known: ${OFFICE_PACKS.join(', ')})`);
+    const missing = OFFICE_MANDATORY.filter((p) => !packs.includes(p));
+    if (missing.length) { say(`Office packs ${missing.join(', ')} are mandatory with the office and were added.`); packs = [...missing, ...packs]; }
+  }
+  return { install, packs: packs ? [...new Set(packs)] : [], on: install || exists };
+}
+
+function installOffice(vault, packs, version, say, dry) {
+  const base = path.join(ROOT, 'office-template');
+  const dest = path.join(vault, 'office');
+  let created = 0;
+  const copyMissing = (s, d) => {
+    for (const e of fs.readdirSync(s, { withFileTypes: true })) {
+      const sp = path.join(s, e.name);
+      const dp = path.join(d, e.name);
+      if (e.isDirectory()) copyMissing(sp, dp);
+      else if (!fs.existsSync(dp)) { if (!dry) { fs.mkdirSync(path.dirname(dp), { recursive: true }); fs.copyFileSync(sp, dp); } created++; }
+    }
+  };
+  copyMissing(path.join(base, 'office'), dest);
+  copyMissing(path.join(base, 'playbooks'), path.join(vault, 'playbooks'));
+  for (const p of packs) copyMissing(path.join(base, 'packs', p, 'departments'), path.join(dest, 'departments'));
+  const routesFile = path.join(dest, 'routes.md');
+  const cur = readText(routesFile) || '';
+  const have = new Set(cur.split(/\r?\n/).filter((l) => l.trim().startsWith('|')).map((l) => (l.split('|')[1] || '').trim().toLowerCase()));
+  const rows = [];
+  for (const p of packs) {
+    for (const l of (readText(path.join(base, 'packs', p, 'routes.md')) || '').split(/\r?\n/)) {
+      const kind = (l.split('|')[1] || '').trim().toLowerCase();
+      if (l.trim().startsWith('|') && kind && !have.has(kind)) { rows.push(l.trim()); have.add(kind); }
+    }
+  }
+  if (rows.length && !dry) {
+    const head = cur || readText(path.join(base, 'office', 'routes.md')) || '';
+    fs.mkdirSync(dest, { recursive: true });
+    fs.writeFileSync(routesFile, head.replace(/\s*$/, '\n') + rows.join('\n') + '\n', 'utf8');
+  }
+  const packsFile = path.join(dest, 'packs.json');
+  let known = [];
+  try { known = JSON.parse(readText(packsFile) || '{}').packs || []; } catch { known = []; }
+  const all = [...new Set([...known, ...packs])];
+  if (!dry && JSON.stringify(all) !== JSON.stringify(known)) fs.writeFileSync(packsFile, JSON.stringify({ packs: all, version }, null, 2) + '\n', 'utf8');
+  ensureOfficeTag(vault, dry);
+  say(`Office add-on in ${dest}: packs ${all.join(', ')}; ${created} new file(s), ${rows.length} new route(s), existing files untouched.`);
+}
+
+function ensureOfficeTag(vault, dry) {
+  const f = path.join(vault, '_system', 'tags.md');
+  const cur = readText(f);
+  if (cur === null || /^- office:/m.test(cur) || dry) return;
+  const line = '- office: the agent office: routes, departments, task board | ru: офис';
+  const lines = cur.split(/\r?\n/);
+  const at = lines.findIndex((l) => /^## Areas/.test(l));
+  if (at < 0) { fs.writeFileSync(f, cur.replace(/\s*$/, '\n') + line + '\n', 'utf8'); return; }
+  let end = at + 1;
+  while (end < lines.length && !/^## /.test(lines[end])) end++;
+  while (end > at + 1 && !lines[end - 1].trim()) end--;
+  lines.splice(end, 0, line);
+  fs.writeFileSync(f, lines.join('\n'), 'utf8');
+}
+
 function installEngine(engine, vault, version, say, put, backup, dry) {
   let changed = 0;
   for (const f of ENGINE_FILES) {
@@ -378,9 +468,11 @@ function codexHooks(cmdBase, engine, say, put, backup) {
   ], engine, say, put, backup, 'Codex');
 }
 
-function instructions(file, tplName, vault, engine, force, say, put, backup) {
+function instructions(file, tplName, vault, engine, force, say, put, backup, officeOn) {
   const tpl = fs.readFileSync(path.join(ROOT, 'agents', tplName), 'utf8')
-    .split('{{VAULT}}').join(vault).split('{{ENGINE}}').join(fwd(engine)).trim();
+    .split('{{VAULT}}').join(vault).split('{{ENGINE}}').join(fwd(engine))
+    .split(/\r?\n/).filter((l) => officeOn || l.trim() !== '{{OFFICE}}').join('\n')
+    .split('{{OFFICE}}').join(OFFICE_LINE).trim();
   const block = `${START}\n${tpl}\n${END}`;
   const cur = readText(file);
   if (cur === null) { put(file, block + '\n'); say(`Created ${file}.`); return; }
