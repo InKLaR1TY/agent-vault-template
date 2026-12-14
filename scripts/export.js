@@ -7,7 +7,7 @@ const { spawnSync } = require('child_process');
 const { scan } = require('./leakcheck');
 
 const ROOT = path.resolve(__dirname, '..');
-const INCLUDE = ['README.md', 'README.ru.md', 'INSTALL.md', 'VERSION', 'install.js', 'engine', 'agents', 'vault-template', 'phone-app'];
+const INCLUDE = ['README.md', 'README.ru.md', 'INSTALL.md', 'VERSION', 'install.js', 'engine', 'agents', 'vault-template', 'phone-app', 'office-template'];
 const SKIP_NAMES = new Set(['.git', 'node_modules', 'dist', 'icons', '.private-terms.txt']);
 
 function listFiles(dir, out = []) {

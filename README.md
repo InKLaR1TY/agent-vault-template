@@ -40,6 +40,12 @@ Capture notes on an Android phone and let your agents sort them on the computer.
 - `node install.js --phone` prints the setup steps, then `vault.js phone-link` shows a QR code that fills in the repository and token on the phone for you. Details: [phone-app/README.md](phone-app/README.md).
 - Tag names can have Russian translations in `_system/tags.md` (`- name: meaning | ru: название`); the phone shows them in the language you choose.
 
+## Office add-on (optional)
+A file-defined office on top of the vault, for large tasks. A director role (`office/director.md`, any model can take it) routes work to departments, and each task runs on Claude Code or Codex with your own subscriptions. The vault stays the library; the office is the process: routes, a task board, a cost log. Files only: no server, no daemon, no database, no npm dependencies (the closest alternatives are server applications).
+- Install on request only: `node install.js --vault <folder> --office [--office-packs core,product,marketing,knowledge]`, or `--no-office`. An interactive run asks. Packs: core (Engineering, Quality, Registry) and knowledge (Research and Documents) always come with the office; product adds Interface Design and Infrastructure; marketing adds Marketing, Creative and Advertising. An agent installing from INSTALL.md must ask first.
+- `vault.js office routes "<text>"` is a dry run of the routing; `new`, `board`, `check`, `cost`, `dispatch`, `status`, `result`, `cancel`, `approve`, `done`, `finish` run the process. Details and rules: `office/README.md` in your vault after install (source: [office-template/office/README.md](office-template/office/README.md)).
+- The engine calls `claude -p` and `codex exec` directly, never with dangerous bypass flags, with a token and minute budget per task, one writer per folder (or a git worktree), and a log per computer. Deploy, push and publish need the user's recorded words for each action; logins, payments and final Publish clicks always stay with you.
+
 ## Layout
 - `vault-template/` empty vault skeleton and its README
 - `engine/` the scripts installed to `~/.agent-vault`
@@ -48,5 +54,6 @@ Capture notes on an Android phone and let your agents sort them on the computer.
 - `install.js` installer and updater
 - `scripts/leakcheck.js`, `.githooks/pre-push` leak check and push guard
 - `phone-app/` the phone capture app and its tests
+- `office-template/` the optional office skeleton (director, routes, charters, playbooks), copied only on request
 - `tests/` installer and engine tests (`npm test`)
 - `scripts/export.js` builds `dist/agent-vault-template-v<version>.zip` after a leak check

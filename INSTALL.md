@@ -26,11 +26,20 @@ Ask the user in chat whether they want the vault kept in sync between computers 
 ## Optional: phone inbox
 If the user wants to capture notes from an Android phone, sync must be on first. Then run `node install.js --phone` and read its steps to the user. They create the GitHub token themselves and then run `node ~/.agent-vault/vault.js phone-link` in their own terminal (it pastes the token hidden and shows a QR code for the phone); never ask for the token in chat and never run `phone-link` with a token yourself. When the session context says `Phone inbox: N pending`, read the playbook `phone-inbox-sort` and sort the items when the user asks.
 
+## Optional: office add-on
+Ask the user in chat whether they want the office: a file-defined layer where a director role routes large tasks to departments and each task runs on Claude Code or Codex (their own subscriptions, no server). Never install it without a clear yes; the default is no.
+1. If yes, ask which packs: core and knowledge are always installed with it; product adds Interface Design and Infrastructure; marketing adds Marketing, Creative and Advertising.
+2. Run `node install.js --vault "<folder>" --office --office-packs core,knowledge[,product][,marketing]`. Use `--no-office` when the user said no. Rerunning is safe: edited files are never overwritten and later runs can add packs.
+3. Tell the user that deploy, push and publish through the office need their explicit words recorded per action (`office approve`), and that logins, payments and final Publish clicks stay with them.
+4. Run `node ~/.agent-vault/vault.js office check`. It reports broken routes or charters and which of the plugins marketing-agent-system, creative-agent-system and direct-agent-system are installed.
+5. Workers need `claude` and `codex` installed and logged in on that computer. If one is missing the office still works with the other.
+
 ## What the installer changes
 - Creates the vault from `vault-template/` (never overwrites existing files, skips the copy when the folder already is a vault) and runs `git init` there.
 - Copies `engine/` to `~/.agent-vault/` (`--engine <dir>` to change) and writes `config.json` with the vault path. Existing `config.json` settings are kept.
 - With `--sync`: creates the private repository, writes a minimal `.gitignore` (only `.obsidian/workspace*.json` and `_system/paths.local.json`) and `.gitattributes` (`*.md merge=union`), moves project folder paths to the machine-local `_system/paths.local.json`, and pushes everything else.
 - Merges three hooks into `~/.claude/settings.json` and `~/.codex/hooks.json`. Other settings stay; a `.bak-agent-vault-<time>` backup is written before each change.
+- With `--office`: copies `office-template/` into `<vault>/office/` and two playbooks into `playbooks/`, adds the `office` tag to `_system/tags.md`, and adds one line about it to the managed instruction block.
 - Adds a managed block to `~/.claude/CLAUDE.md` and `~/.codex/AGENTS.md` (between `agent-vault:start` and `agent-vault:end`). A file that already has a hand-written "Shared vault" section is left alone.
 
 ## Update
