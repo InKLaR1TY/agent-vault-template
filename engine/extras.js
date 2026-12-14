@@ -50,6 +50,7 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
   const V = `node "${path.join(BASE, 'vault.js').replace(/\\/g, '/')}"`;
   const registry = () => require('./registry')(VAULT).read();
   const I = require('./inbox')({ VAULT, V, hasSecret });
+  const O = require('./office')({ VAULT, BASE, V, hasSecret });
   const stamp = (ms) => new Date(ms - new Date(ms).getTimezoneOffset() * 60000).toISOString().slice(0, 16).replace('T', ' ');
 
   function walk(dir, skip) {
@@ -80,6 +81,7 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
     out.push(`Search the vault instead of opening files one by one: ${V} find <words>  |  by tag: ${V} find --tag <a,b>  |  tag list: ${V} tags`);
     out.push(...T.laterBlock(slug));
     out.push(...I.block());
+    out.push(...O.block());
     return out;
   }
 
@@ -232,7 +234,7 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
 
   function audit() {
     const now = Date.now();
-    const found = { 'Possible secrets': [], 'Expiring or expired': [], 'Over the size limit or duplicated': [], 'Possibly stale': [], 'Broken references': [], 'Tags': [] };
+    const found = { 'Possible secrets': [], 'Expiring or expired': [], 'Over the size limit or duplicated': [], 'Possibly stale': [], 'Broken references': [], 'Tags': [], 'Office': [] };
     const add = (k, s) => found[k].push(s);
     const age = (date) => Math.floor((now - Date.parse(date + 'T00:00:00')) / DAY);
     const today = new Date(now - new Date(now).getTimezoneOffset() * 60000).toISOString().slice(0, 10);
@@ -283,6 +285,7 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
     }
 
     T.auditTags(add);
+    O.auditItems(add);
 
     const total = Object.values(found).reduce((n, a) => n + a.length, 0);
     const body = Object.entries(found).filter(([, a]) => a.length).map(([k, a]) => `## ${k}\n${[...new Set(a)].map((x) => '- ' + x).join('\n')}`).join('\n\n');
@@ -349,5 +352,5 @@ module.exports = function extras({ VAULT, BASE, STATE }) {
     return lines.join('\n');
   }
 
-  return { T, I, secretWarning, stats, toolsBlock, projectBlock, recordSession, find, last, audit, writeAudit: () => { const t = audit(); write(path.join(VAULT, '_system', 'audit.md'), t); return t; } };
+  return { T, I, O, secretWarning, stats, toolsBlock, projectBlock, recordSession, find, last, audit, writeAudit: () => { const t = audit(); write(path.join(VAULT, '_system', 'audit.md'), t); return t; } };
 };
